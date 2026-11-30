@@ -1,7 +1,7 @@
 {
   "_data_date": "2026-11-30",
-  "_generated_at": "2026-11-30 19:42:32",
-  "_src": "sina5m / sse(direct) / szse(direct)",
+  "_generated_at": "2026-11-30 19:46:49",
+  "_src": "sina5m / sse(proxy) / szse(proxy)",
   "_note": "旁挂参考卡，不参与 XXFI 计算；形态推断，非身份认定",
   "_rule": "三段任一：占比≥50% 且 金额≥20 亿 且 放量≥2.5 倍",
   "verdict": "none",
