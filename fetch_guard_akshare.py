@@ -55,8 +55,30 @@ PANEL = [
     ("sh588000", "科创50ETF", "科创50", "SSE"),
     ("sh588080", "科创50·易方达", "科创50", "SSE"),
 ]
-SSE_CODES = [c for c, _n, _g, m in PANEL if m == "SSE"]
-SZ_CODES = [c for c, _n, _g, m in PANEL if m == "SZSE"]
+# ---- 2026-11-30 扩容 ----
+# 判定篮子 +2：中证1000（512100 日均 70 亿 / 159845 日均 25.5 亿，够 20 亿闸门）
+# 展示层 +2：中证2000（563300 日均 10.7 亿）、中证A500（563360 日均 64.9 亿）
+#   中证2000 放展示层而非判定篮子：日均连 20 亿的一半都不到，进篮子就是死条款；
+#   中证A500 与沪深300 成分高度重叠，信息增量低，同样只展示。
+BASKET_EXTRA = [
+    ("sh512100", "中证1000ETF", "中证1000", "SSE"),
+    ("sz159845", "1000ETF·华夏", "中证1000", "SZSE"),
+]
+WATCH_EXTRA = [
+    ("sh563300", "中证2000ETF", "中证2000", "SSE"),
+    ("sh563360", "中证A500ETF", "中证A500", "SSE"),
+]
+PANEL = PANEL + BASKET_EXTRA + WATCH_EXTRA
+WATCH_CODES = {p[0] for p in WATCH_EXTRA}
+BASKET_CODES = {p[0] for p in PANEL} - WATCH_CODES
+
+# 份额篮子**故意固定写死**，不跟着 PANEL 走：加大盘 ETF 会让
+# guard_share_history.jsonl 的口径在某一天突变（7 只 → 8 只），历史累计全部失真。
+# 想要扩份额篮子，必须先重算全部历史，那是另一件事。
+SSE_CODES = ["sh510050", "sh510300", "sh510310", "sh510330",
+             "sh510500", "sh588000", "sh588080"]
+SZ_CODES = ["sz159919", "sz159922", "sz159949", "sz159915"]
+assert not (set(SSE_CODES) | set(SZ_CODES)) & WATCH_CODES, "展示层不得进份额篮子"
 
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -195,8 +217,24 @@ def summarize_day(bars, day):
         else:
             md += b["a"]
     tot = am + md + tl
-    p1445 = next((b["c"] for b in today if _hm(b["t"]) == "14:45"), None)
+
+    def _px(hm):
+        """该时点（bar 结束时间）的收盘价；缺失返回 None"""
+        return next((b["c"] for b in today if _hm(b["t"]) == hm), None)
+
+    # 三段首尾相接：09:35→11:30 / 11:30→14:45 / 14:45→15:00
+    # 用段首末价算段内涨跌，与段成交额同口径（bar 以结束时间标注）
+    p_open = _px("09:35") or (today[0]["c"] if today else None)
+    p_1130 = _px("11:30")
+    p1445 = _px("14:45")
     close = today[-1]["c"]
+
+    def _ret(a, b):
+        return round(((b / a - 1) * 100) if (a and b) else 0.0, 2)
+
+    am_ret = _ret(p_open, p_1130)
+    md_ret = _ret(p_1130, p1445)
+    tl_ret = _ret(p1445, close)
     ds = sorted({b["t"][:10] for b in bars})
     idx = ds.index(day)
     hist = [sum(b["a"] for b in bars if b["t"][:10] == d) for d in ds[max(0, idx - 10):idx]]
@@ -205,7 +243,10 @@ def summarize_day(bars, day):
         "amt_all_yi": round(tot / 1e8, 2), "amt_am_yi": round(am / 1e8, 2),
         "amt_md_yi": round(md / 1e8, 2), "amt_tail_yi": round(tl / 1e8, 2),
         "tail_pct": round((tl / tot * 100) if tot else 0.0, 1),
-        "tail_ret": round(((close / p1445 - 1) * 100) if p1445 else 0.0, 2),
+        "am_pct": round((am / tot * 100) if tot else 0.0, 1),
+        "md_pct": round((md / tot * 100) if tot else 0.0, 1),
+        "am_ret": am_ret, "md_ret": md_ret,
+        "tail_ret": tl_ret,
         "close": close,
         "mult": round(tot / med, 2) if med else None,
         "buckets": {k: round(v / 1e8, 3) for k, v in buckets.items()},
@@ -414,7 +455,8 @@ def build_guard_inputs(out_dir="output"):
             etfs.append({"code": code, "label": label, "group": group, "error": "分时暂未获取"})
             continue
         closes_today[code] = st["close"]
-        st.update({"code": code, "label": label, "group": group})
+        st.update({"code": code, "label": label, "group": group,
+                   "role": "watch" if code in WATCH_CODES else "basket"})
         etfs.append(st)
 
     # 2) 沪市份额：最近已发布日 vs 前一交易日

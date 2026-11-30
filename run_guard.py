@@ -36,30 +36,38 @@ def format_report(r):
     lines = ["# 国家队护盘追踪 · 宽基 ETF\n"]
     lines.append("> 旁挂参考卡，不构成投资建议，不参与 XXFI 计算。"
                  "结论为形态推断，不是身份认定。")
-    if r.get("peak_scope") == "tail":
-        slot = "买入时段：%s（最集中 %s · %s 亿）" % (r.get("window"), r.get("peak_window"), r.get("peak_amt_yi"))
-    elif r.get("peak_scope") == "day" and r.get("peak_amt_yi"):
-        slot = "最活跃 5 分钟：%s · %s 亿（非尾盘）" % (r.get("peak_window"), r.get("peak_amt_yi"))
+    if r.get("peak_scope") in ("tail", "hit") and r.get("peak_amt_yi"):
+        slot = "命中时段：%s（最集中 %s · %s 亿）" % (
+            r.get("window"), r.get("peak_window"), r.get("peak_amt_yi"))
+    elif r.get("peak_amt_yi"):
+        slot = "最活跃 5 分钟：%s · %s 亿（无护盘形态）" % (r.get("peak_window"), r.get("peak_amt_yi"))
     else:
         slot = "时段：暂未获取"
     lines.append("> 数据日期：%s　|　判定：**%s**　|　%s\n"
                  % (r.get("_data_date"), r.get("verdict_text"), slot))
-    lines.append("| ETF | 尾盘成交(亿) | 占全天 | 全天(亿) | 尾盘涨跌 |")
-    lines.append("|---|---|---|---|---|")
+    lines.append("| ETF | 最大时段 | 金额(亿) | 占全天 | 全天(亿) | 时段涨跌 | 放量 |")
+    lines.append("|---|---|---|---|---|---|---|")
     for x in r.get("rows", []):
-        lines.append("| %s | %.1f | %.1f%% | %.1f | %s |"
-                     % (x["label"], x["tail_yi"], x["tail_pct"], x["all_yi"],
-                        ("%.2f%%" % x.get("tail_ret", 0)) if "tail_ret" in x else "—"))
-    lines.append("\n- 其余 %d 只尾盘合计 %.0f 亿；全部 %d 只合计 **%.0f 亿**"
-                 % (r.get("rest_n", 0), r.get("rest_tail_yi", 0), r.get("n_etf", 0),
-                    r.get("total_tail_yi", 0)))
+        seg = x.get("dom_seg") or "尾盘"
+        ret = x.get({"上午": "am_ret", "午后": "md_ret"}.get(seg, "tail_ret"), 0) or 0
+        mv = x.get("mult")
+        lines.append("| %s | %s | %.1f | %.1f%% | %.1f | %+.2f%% | %s |"
+                     % (x["label"] + ("·观察" if x.get("role") == "watch" else ""),
+                        seg, x.get("dom_yi", x.get("tail_yi", 0)),
+                        x.get("dom_pct", x.get("tail_pct", 0)), x.get("all_yi", 0), ret,
+                        ("%.1fx" % mv) if mv else "—"))
+    lines.append("\n- 其余 %d 只最大时段合计 %.0f 亿；全部 %d 只合计 **%.0f 亿**"
+                 % (r.get("rest_n", 0), r.get("rest_dom_yi", 0), r.get("n_etf", 0),
+                    r.get("total_dom_yi", 0)))
     lines.append("- 昨日份额（%s）：**%+.1f 亿**　%d/%d 只净申购　连续 %d 日　近5日 %+.0f 亿"
                  % (s.get("date") or "—", s.get("net_yi", 0), s.get("pos_cnt", 0),
                     s.get("basket_cnt", 0), s.get("days_pos", 0), s.get("d5_yi", 0)))
     if r.get("missing"):
         lines.append("- 分时暂未获取：%s" % "、".join(r["missing"]))
     lines.append("\n---")
-    lines.append("> 口径：尾盘 = 14:45–15:00；份额 = 交易所按日公布（T 日盘后发布；深市以 T+1 早间为准），"
+    lines.append("> 口径：三段 = 上午 09:30–11:30 / 午后 13:00–14:45 / 尾盘 14:45–15:00；"
+                 "命中 = 段占比≥50% 且 段金额≥20 亿 且 放量≥2.5 倍（取最强的一段）；"
+                 "份额 = 交易所按日公布（T 日盘后发布；深市以 T+1 早间为准），"
                  "深市无历史份额接口，靠每日快照累积。")
     lines.append("> 数据源：%s" % (r.get("_src") or "—"))
     return "\n".join(lines)
@@ -80,6 +88,7 @@ def append_verdict(out_dir, res):
         "date": res.get("_data_date"),
         "verdict": res.get("verdict"),
         "text": res.get("verdict_text"),
+        "dom_yi": res.get("total_dom_yi"),
         "tail_yi": res.get("total_tail_yi"),
         "net_yi": (res.get("share") or {}).get("net_yi", 0),
         "top": (res["rows"][0]["label"] if res.get("rows") else ""),

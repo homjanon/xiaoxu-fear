@@ -811,9 +811,11 @@ def render_guard_card(g):
 
     rest = ""
     if g.get("rest_n"):
-        rest = ('<div class="g-rest">其余 %d 只尾盘合计 %.0f 亿 · 全部 %d 只合计 <b>%.0f 亿</b></div>'
-                % (g.get("rest_n", 0), _g_pct(g.get("rest_tail_yi")),
-                   g.get("n_etf", 0), _g_pct(g.get("total_tail_yi"))))
+        rest = ('<div class="g-rest">其余 %d 只最大时段合计 %.0f 亿 · 全部 %d 只合计 <b>%.0f 亿</b></div>'
+                % (g.get("rest_n", 0),
+                   _g_pct(g.get("rest_dom_yi", g.get("rest_tail_yi"))),
+                   g.get("n_etf", 0),
+                   _g_pct(g.get("total_dom_yi", g.get("total_tail_yi")))))
 
     sh = g.get("share") or {}
     s_date = sh.get("date") or "—"
@@ -835,7 +837,7 @@ def render_guard_card(g):
         peak_line = "最集中 %s · %s 亿" % (g.get("peak_window") or "—", g.get("peak_amt_yi") or 0)
         time_txt = g.get("window") or "14:45–15:00"
     elif kind == "none":
-        peak_line = "尾盘未放量"
+        peak_line = "无护盘形态"
         time_txt = g.get("peak_window") or "—"
     else:
         peak_line = ""
@@ -876,9 +878,10 @@ def render_guard_card(g):
         '    </div>\n'
         '    <div class="g-share-r">%s%s</div>\n'
         '  </div>\n'
-        '  <div style="text-align:right"><a class="guard-more" href="./guard.html">查看 11 只明细与份额曲线 →</a></div>'
-        '  <div class="guard-note">口径：尾盘 = 14:45–15:00；份额 = 上交所按日归档的全市场 ETF 份额，'
-        '深市（嘉实300 / 创业板两只）无历史份额接口，靠每日快照累积。%s</div>\n'
+        '  <div style="text-align:right"><a class="guard-more" href="./guard.html">查看明细与份额曲线 →</a></div>'
+        '  <div class="guard-note">口径：三段 = 上午 09:30–11:30 / 午后 13:00–14:45 / 尾盘 14:45–15:00；'
+        '命中 = 段占比≥50%% 且 ≥20 亿 且 放量≥2.5 倍。份额 = 交易所按日归档的全市场 ETF 份额，'
+        '深市四只（嘉实300 / 500嘉实 / 创业板50 / 创业板）无历史份额接口，靠每日快照累积。%s</div>\n'
         '</div>'
         % (kind, (g.get("verdict_text") or "暂未获取"), (g.get("verdict_sub") or ""),
            right_label, time_txt, peak_line,
@@ -907,11 +910,13 @@ def render_guard_page(g):
             '<i class="md" style="width:%.2f%%"></i><i class="tl" style="width:%.2f%%"></i></div></td>'
             '<td class="num">%s %.1f</td><td class="num b">%.1f%%</td><td class="num">%.1f</td>'
             '<td class="num">%s</td><td class="num">%+.2f%%</td></tr>'
-            % (' class="hit"' if x.get("hit") else "", x.get("label", ""), x.get("group", ""),
+            % (' class="hit"' if x.get("hit") else "", x.get("label", ""),
+               x.get("group", "") + ("·观察" if x.get("role") == "watch" else ""),
                am, md, tl, (x.get("dom_seg") or "尾盘"), _g_pct(x.get("dom_yi", x.get("tail_yi"))),
                _g_pct(x.get("dom_pct", x.get("tail_pct"))),
                _g_pct(x.get("all_yi")), ("%.1fx" % mv) if mv else "—",
-               _g_pct(x.get("tail_ret"))))
+               _g_pct(x.get({"上午": "am_ret", "午后": "md_ret"}.get(
+                   x.get("dom_seg"), "tail_ret"), 0))))
 
     sh = g.get("share") or {}
     series = sh.get("series") or []
@@ -972,13 +977,15 @@ def render_guard_page(g):
             vrows = []
     if not vrows:
         vrows = [{"date": g.get("_data_date"), "text": g.get("verdict_text"),
+                  "dom_yi": g.get("total_dom_yi"),
                   "tail_yi": g.get("total_tail_yi"), "net_yi": _g_pct(sh.get("net_yi"))}]
     vrows = sorted([x for x in vrows if x.get("date")], key=lambda x: x["date"])[-VERDICT_KEEP:][::-1]
     verdict_rows = ""
     for x in vrows:
         verdict_rows += ('<tr><td class="nm">%s</td><td>%s</td><td class="num">%s</td>'
                          '<td class="num b">%+.1f</td></tr>'
-                         % (x.get("date"), x.get("text") or "—", x.get("tail_yi") or 0,
+                         % (x.get("date"), x.get("text") or "—",
+                            x.get("dom_yi", x.get("tail_yi")) or 0,
                             _g_pct(x.get("net_yi"))))
 
     return (
@@ -997,11 +1004,11 @@ def render_guard_page(g):
         '  </div>\n'
         '</div>\n'
         '<div class="card">\n'
-        '  <div class="sec-h">11 只宽基 ETF · 尾盘三段分布</div>\n'
+        '  <div class="sec-h">宽基 ETF · 三段分布（含观察项）</div>\n'
         '  <div style="overflow-x:auto"><table class="gp-tbl"><thead><tr><th>ETF</th><th>指数</th>'
         '<th>上午 → 午后 → 尾盘</th><th>最大时段</th><th>占比</th><th>全天(亿)</th>'
-        '<th>放量</th><th>尾盘涨跌</th></tr></thead><tbody>%s</tbody></table></div>\n'
-        '  <div class="note">深色 = 尾盘 14:45–15:00；行高亮 = 满足「占比 ≥50%% 且 ≥20 亿」。</div>\n'
+        '<th>放量</th><th>时段涨跌</th></tr></thead><tbody>%s</tbody></table></div>\n'
+        '  <div class="note">最深一段 = 当日成交最集中的时段；行高亮 = 满足「段占比 ≥50%% 且 段金额 ≥20 亿 且 放量 ≥2.5 倍」；标「观察」的只展示、不参与判定。</div>\n'
         '</div>\n'
         '<div class="card">\n'
         '  <div class="sec-h">份额净申购 · 近 %d 个交易日</div>\n'
@@ -1014,7 +1021,7 @@ def render_guard_page(g):
         '<div class="card">\n'
         '  <div class="sec-h">判定流水</div>\n'
         '  <div style="overflow-x:auto"><table class="gp-tbl"><thead><tr><th>日期</th><th>判定</th>'
-        '<th>尾盘合计(亿)</th><th>份额净申购(亿)</th></tr></thead><tbody>%s</tbody></table></div>\n'
+        '<th>最大时段合计(亿)</th><th>份额净申购(亿)</th></tr></thead><tbody>%s</tbody></table></div>\n'
         '  <div class="note">最多保留最近 20 个交易日（倒序）；份额为 T-1 口径，故当日行的份额列为上一交易日数据。</div>\n'
         '</div>\n'
         '<div class="card">\n'
@@ -1231,7 +1238,7 @@ def main():
     ap.add_argument("--bingdian", default=None, help="冰点参考 bingdian_report.json 路径（可选·旁挂展示；缺省自动探测 output/）")
     ap.add_argument("--dibudian", default=None, help="底部区域判断 dibudian_report.json 路径（可选·旁挂展示；缺省自动探测 output/）")
     ap.add_argument("--ma850", default=None, help="850天线抄底坐标 ma850_report.json 路径（可选·旁挂展示；缺省自动探测 output/）")
-    ap.add_argument("--guard", default=None, help="国家队护盘追踪 guard_report.json 路径（可选·旁挂展示；缺省自动探测 output/）")
+    ap.add_argument("--guard", default=None, help="国家队护盘追踪 guard_report.json 路径（可选·旁挂展示；缺省自动探测 output/）")
     ap.add_argument("--guard-page", default=None, help="详情页输出路径（可选，如 docs/guard.html；不给则不生成）")
     ap.add_argument("--out", required=True, help="输出 HTML 路径，如 docs/index.html")
     args = ap.parse_args()

@@ -16,10 +16,26 @@
 """
 import os
 
-TAIL_MIN_PCT = 50.0
-TAIL_MIN_YI = 20.0
+# ---- 判定阈值（2026-11-30 由「只判尾盘」扩为「三段任一」） ----
+# 回测 21 个交易日（10-30 ~ 11-30）标定：
+#   闸门 2.0 倍 → 11-27 暴涨日误报 3 只（午后 2.4 倍）
+#   闸门 2.5 倍 → 13 个 ETF-日 / 6 天，零误报
+# 放量倍数是必需项：缩量日任何一段占比都会自然偏高（11-30 上午占比 57~66%，
+# 但 11 只 ETF 全天合计仅 48 亿），只看占比会把「没人买」判成「上午扫货」。
+SEG_MIN_PCT = 50.0
+SEG_MIN_YI = 20.0
+SEG_MIN_MULT = 2.5
 STRONG_N = 2
 TOP_N = 4
+
+SEG_NAME = {"am": "上午", "md": "午后", "tl": "尾盘"}
+SEG_WIN = {"am": "09:30–11:30", "md": "13:00–14:45", "tl": "14:45–15:00"}
+SEG_AMT = {"am": "amt_am_yi", "md": "amt_md_yi", "tl": "amt_tail_yi"}
+SEG_RET = {"am": "am_ret", "md": "md_ret", "tl": "tail_ret"}
+
+# 兼容旧名（外部脚本可能还在引用）
+TAIL_MIN_PCT = SEG_MIN_PCT
+TAIL_MIN_YI = SEG_MIN_YI
 
 
 def _fmt_hm(hm):
@@ -30,50 +46,145 @@ def _fmt_hm(hm):
 
 
 
+def _segs(r):
+    """三段 (key, 金额亿, 占比%)，按金额降序"""
+    tot = r.get("amt_all_yi") or 0
+    out = []
+    for k in ("am", "md", "tl"):
+        v = r.get(SEG_AMT[k], 0) or 0
+        out.append((k, v, (v / tot * 100) if tot else 0.0))
+    out.sort(key=lambda x: -x[1])
+    return out
+
+
 def _dominant(r):
     """当天占比最大的时段：返回 (段名, 金额亿, 占比%)"""
-    segs = [("上午", r.get("amt_am_yi", 0) or 0),
-            ("午后", r.get("amt_md_yi", 0) or 0),
-            ("尾盘", r.get("amt_tail_yi", 0) or 0)]
-    name, amt = max(segs, key=lambda x: x[1])
-    tot = sum(v for _n, v in segs) or 1
-    return name, round(amt, 1), round(amt / tot * 100, 1)
+    k, v, p = _segs(r)[0]
+    return SEG_NAME[k], round(v, 1), round(p, 1)
+
+
+def _hit_of(r):
+    """该 ETF 是否触发护盘形态：取金额最大的那段，三闸门同时满足
+
+    一只 ETF 只记一次（取最强段），避免上午、午后都过线导致重复计数。
+    展示层（role=watch）一律不参与判定。
+    """
+    if r.get("role") == "watch":
+        return None
+    mult = r.get("mult") or 0
+    if mult < SEG_MIN_MULT:
+        return None
+    k, v, p = _segs(r)[0]
+    if p >= SEG_MIN_PCT and v >= SEG_MIN_YI:
+        return {"seg": k, "amt_yi": round(v, 1), "pct": round(p, 1), "mult": mult}
+    return None
+
+
+def _row(r):
+    """统一行构造：卡片（rows）与详情页（rows_all）共用这一份"""
+    k, dv, dp = _segs(r)[0]
+    h = _hit_of(r)
+    return {
+        "code": r["code"], "label": r["label"], "group": r["group"],
+        "role": r.get("role", "basket"),
+        "am_yi": round(r.get("amt_am_yi", 0), 1),
+        "md_yi": round(r.get("amt_md_yi", 0), 1),
+        "tail_yi": round(r.get("amt_tail_yi", 0), 1),
+        "am_pct": round(r.get("am_pct", 0), 1),
+        "md_pct": round(r.get("md_pct", 0), 1),
+        "tail_pct": round(r.get("tail_pct", 0), 1),
+        "all_yi": round(r.get("amt_all_yi") or 0, 1),
+        "mult": r.get("mult"),
+        "am_ret": round(r.get("am_ret", 0) or 0, 2),
+        "md_ret": round(r.get("md_ret", 0) or 0, 2),
+        "tail_ret": round(r.get("tail_ret", 0) or 0, 2),
+        "dom_seg": SEG_NAME[k], "dom_key": k,
+        "dom_yi": round(dv, 1), "dom_pct": round(dp, 1),
+        "hit": bool(h),
+        "hit_seg": SEG_NAME[h["seg"]] if h else None,
+        "hit_ret": round(r.get(SEG_RET[h["seg"]], 0) or 0, 2) if h else None,
+    }
+
 
 def _rows(etfs):
+    """排序：命中的排前面（按段金额降序），其余按最大段金额降序"""
     ok = [e for e in etfs if not e.get("error") and e.get("amt_all_yi")]
-    ok.sort(key=lambda e: -e.get("amt_tail_yi", 0))
+    ok.sort(key=lambda e: (0 if _hit_of(e) else 1, -_segs(e)[0][1]))
     return ok
 
 
+def _miss_reason(r):
+    """「未发现护盘」时，说清最接近的那只差在哪一项"""
+    k, v, p = _segs(r)[0]
+    m = r.get("mult") or 0
+    miss = []
+    if p < SEG_MIN_PCT:
+        miss.append("占比 %.0f%%（需 ≥%d%%）" % (p, SEG_MIN_PCT))
+    if v < SEG_MIN_YI:
+        miss.append("金额 %.0f 亿（需 ≥%d 亿）" % (v, SEG_MIN_YI))
+    if m < SEG_MIN_MULT:
+        miss.append("放量 %.1f 倍（需 ≥%.1f 倍）" % (m, SEG_MIN_MULT))
+    return "%s %s %.0f 亿、%s" % (r["label"], SEG_NAME[k], v, "；".join(miss))
+
+
 def _verdict(rows):
+    """三段判定：返回 (kind, text, sub, hits, window)
+
+    hits = [(row, hit_dict)]，同一只 ETF 最多出现一次。
+    """
     if not rows:
-        return "na", "暂未获取", "今日分时未取到，无法判断", []
-    hits = [r for r in rows if r["tail_pct"] >= TAIL_MIN_PCT and r["amt_tail_yi"] >= TAIL_MIN_YI]
+        return "na", "暂未获取", "今日分时未取到，无法判断", [], ""
+
+    hits = []
+    for r in rows:
+        h = _hit_of(r)
+        if h:
+            hits.append((r, h))
+
     if len(hits) >= STRONG_N:
         kind = "buy"
-        text = "疑似买入 · 尾盘扫货"
+        cnt, amt_by_seg = {}, {}
+        for _r, h in hits:
+            cnt[h["seg"]] = cnt.get(h["seg"], 0) + 1
+            amt_by_seg[h["seg"]] = amt_by_seg.get(h["seg"], 0) + h["amt_yi"]
+        # 主段按**金额**加权（不是只数）：11-20 午后有 2 只但只有 110 亿，
+        # 尾盘 2 只有 387 亿，按只数会把主战场判反
+        order = sorted(amt_by_seg, key=lambda k: -amt_by_seg[k])
+        main_seg = order[0]
+        main_share = amt_by_seg[main_seg] / sum(amt_by_seg.values())
+        if main_share >= 0.6:
+            text = "疑似买入 · %s扫货" % SEG_NAME[main_seg]
+        else:
+            text = "疑似买入 · " + " + ".join("%s%d只" % (SEG_NAME[k], cnt[k]) for k in order)
+        window = " · ".join(SEG_WIN[k] for k in order)
+
+        avg_ret = sum((r.get(SEG_RET[h["seg"]], 0) or 0) for r, h in hits) / len(hits)
+        if len(order) == 1:
+            head = "%d 只宽基 ETF 在 %s 放巨量（%.0f 亿）" % (
+                len(hits), SEG_WIN[main_seg], amt_by_seg[main_seg])
+        else:
+            desc = "、".join("%s %d 只 %.0f 亿" % (SEG_NAME[k], cnt[k], amt_by_seg[k])
+                            for k in order)
+            head = "%d 只宽基 ETF 放巨量：%s" % (len(hits), desc)
+        if avg_ret >= 0.2:
+            sub = "%s，%s平均拉升 %+.2f%%" % (head, SEG_NAME[main_seg], avg_ret)
+        elif avg_ret <= -0.2:
+            sub = "%s，但%s价格没拉起来 %+.2f%%" % (head, SEG_NAME[main_seg], avg_ret)
+        else:
+            sub = "%s，%s价格基本持平" % (head, SEG_NAME[main_seg])
     elif len(hits) == 1:
         kind = "weak"
+        r, h = hits[0]
+        ret = r.get(SEG_RET[h["seg"]], 0) or 0
         text = "疑似买入 · 单只异动"
+        window = SEG_WIN[h["seg"]]
+        sub = "只有 %s 一只在 %s 放巨量（%.0f 亿 · 占 %.0f%% · 放量 %.1f 倍），该时段 %+.2f%%" % (
+            r["label"], SEG_NAME[h["seg"]], h["amt_yi"], h["pct"], h["mult"], ret)
     else:
-        kind, text = "none", "未发现护盘"
-    sub = ""
-    if hits:
-        avg_ret = sum(h.get("tail_ret", 0) for h in hits) / len(hits)
-        names = "、".join(h["label"] for h in hits[:2])
-        if avg_ret >= 0.2:
-            sub = "%d 只宽基 ETF 尾盘放巨量，%s 尾盘被拉起 %+.2f%%" % (len(hits), names, avg_ret)
-        elif avg_ret <= -0.2:
-            sub = "%d 只尾盘放巨量（%s），但价格没拉起来 %+.2f%%" % (len(hits), names, avg_ret)
-        else:
-            sub = "%d 只尾盘放巨量（%s），价格基本持平" % (len(hits), names)
-    elif rows:
-        top = rows[0]
-        sub = "最大的一笔是 %s：尾盘 %d%%，未达「占比≥50%% 且 ≥20 亿」" % (
-            top["label"], round(top["tail_pct"]))
-    else:
-        sub = "今日分时未取到，无法判断"
-    return kind, text, sub, hits
+        kind, text, window = "none", "未发现护盘", ""
+        top = max(rows, key=lambda r: _segs(r)[0][1])
+        sub = "最大的一笔是 " + _miss_reason(top)
+    return kind, text, sub, hits, window
 
 
 def _peak(rows, tail_only=False):
@@ -116,50 +227,23 @@ def _share_block(share):
 
 def compute(inp):
     etfs = inp.get("etfs") or []
-    rows = _rows(etfs)
-    kind, text, sub, hits = _verdict(rows)
-    if kind in ("buy", "weak"):
-        peak_win, peak_yi = _peak(rows, tail_only=True)
-        peak_scope = "tail"
+    ordered = _rows(etfs)
+    rows_all = [_row(r) for r in ordered]
+    rows = rows_all[:TOP_N]
+
+    kind, text, sub, hits, window = _verdict(ordered)
+    if kind in ("buy", "weak") and hits:
+        peak_win, peak_yi = _peak([r for r, _h in hits], tail_only=False)
+        peak_scope = "hit"
     else:
-        peak_win, peak_yi = _peak(rows, tail_only=False)
+        peak_win, peak_yi = _peak(ordered, tail_only=False)
         peak_scope = "day"
 
-    top = rows[:TOP_N]
-    total_tail = sum(r.get("amt_tail_yi", 0) for r in rows)
-    rest_n = max(0, len(rows) - len(top))
-    rest_tail = round(total_tail - sum(r.get("amt_tail_yi", 0) for r in top), 1)
-
-    out_rows = []
-    for r in top:
-        tot = r.get("amt_all_yi") or 0
-        out_rows.append({
-            "code": r["code"], "label": r["label"], "group": r["group"],
-            "tail_yi": round(r.get("amt_tail_yi", 0), 1),
-            "tail_pct": round(r.get("tail_pct", 0), 1),
-            "am_pct": round((r.get("amt_am_yi", 0) / tot * 100) if tot else 0, 2),
-            "md_pct": round((r.get("amt_md_yi", 0) / tot * 100) if tot else 0, 2),
-            "all_yi": round(tot, 1),
-            "tail_ret": round(r.get("tail_ret", 0), 2),
-            "mult": r.get("mult"),
-            "hit": (r.get("tail_pct", 0) >= TAIL_MIN_PCT and r.get("amt_tail_yi", 0) >= TAIL_MIN_YI),
-        })
-
-    rows_all = []
-    for r in rows:
-        tot = r.get("amt_all_yi") or 0
-        rows_all.append({
-            "code": r["code"], "label": r["label"], "group": r["group"],
-            "tail_yi": round(r.get("amt_tail_yi", 0), 1),
-            "tail_pct": round(r.get("tail_pct", 0), 1),
-            "am_pct": round((r.get("amt_am_yi", 0) / tot * 100) if tot else 0, 2),
-            "md_pct": round((r.get("amt_md_yi", 0) / tot * 100) if tot else 0, 2),
-            "all_yi": round(tot, 1),
-            "mult": r.get("mult"),
-            "tail_ret": round(r.get("tail_ret", 0), 2),
-            "dom_seg": _dominant(r)[0], "dom_yi": _dominant(r)[1], "dom_pct": _dominant(r)[2],
-            "hit": (r.get("tail_pct", 0) >= TAIL_MIN_PCT and r.get("amt_tail_yi", 0) >= TAIL_MIN_YI),
-        })
+    total_dom = sum(r["dom_yi"] for r in rows_all)
+    total_tail = sum(r["tail_yi"] for r in rows_all)
+    rest_n = max(0, len(rows_all) - len(rows))
+    rest_dom = round(total_dom - sum(r["dom_yi"] for r in rows), 1)
+    rest_tail = round(total_tail - sum(r["tail_yi"] for r in rows), 1)
 
     share = _share_block(inp.get("share") or {})
     missing = [e["label"] for e in etfs if e.get("error")]
@@ -169,20 +253,29 @@ def compute(inp):
         "_generated_at": inp.get("_generated_at"),
         "_src": inp.get("_src"),
         "_note": "旁挂参考卡，不参与 XXFI 计算；结论为形态推断，不是身份认定",
+        "_rule": "三段任一：占比≥%d%% 且 金额≥%d 亿 且 放量≥%.1f 倍" % (
+            SEG_MIN_PCT, SEG_MIN_YI, SEG_MIN_MULT),
         "verdict": kind,
         "verdict_text": text,
         "verdict_sub": sub,
-        "window": "14:45–15:00",
+        "window": window or "—",
         "peak_window": peak_win or "—",
         "peak_amt_yi": round(peak_yi, 0),
         "peak_scope": peak_scope,
-        "rows": out_rows,
+        "rows": rows,
         "rows_all": rows_all,
         "rest_n": rest_n,
+        "rest_dom_yi": rest_dom,
         "rest_tail_yi": rest_tail,
+        "total_dom_yi": round(total_dom, 0),
         "total_tail_yi": round(total_tail, 0),
-        "n_etf": len(rows),
+        "n_etf": len(rows_all),
+        "n_basket": len([r for r in rows_all if r["role"] == "basket"]),
+        "n_watch": len([r for r in rows_all if r["role"] == "watch"]),
         "hit_n": len(hits),
+        "hits": [{"label": r["label"], "seg": SEG_NAME[h["seg"]],
+                  "amt_yi": h["amt_yi"], "pct": h["pct"], "mult": h["mult"]}
+                 for r, h in hits],
         "share": share,
         "missing": missing,
     }
