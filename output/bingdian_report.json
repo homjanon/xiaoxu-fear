@@ -7,7 +7,7 @@
     {
       "key": "D1",
       "name": "下跌广度",
-      "value": "下跌 306/5221（5.9%）",
+      "value": "下跌 4140/5222（79.3%）",
       "threshold": "下跌≥4000 且 占比≥85%",
       "pass": false,
       "source": "legu(reuse)"
@@ -15,15 +15,15 @@
     {
       "key": "D2",
       "name": "指数/ETF跌幅",
-      "value": "上证 1.08% 创业 1.51% · ETF跌 0%",
+      "value": "暂未获取",
       "threshold": "上证≤-2.0% 创业≤-2.5% ETF跌≥60%",
-      "pass": false,
+      "pass": null,
       "source": "eastmoney_index"
     },
     {
       "key": "D3",
       "name": "跌停数量",
-      "value": "跌停 9/涨停 111（比 0.1）",
+      "value": "跌停 12/涨停 55（比 0.2）",
       "threshold": "跌停≥50 且 比≥3",
       "pass": false,
       "source": "legu(reuse)"
@@ -31,26 +31,28 @@
     {
       "key": "D4",
       "name": "放量恐慌",
-      "value": "0.98 倍",
+      "value": "0.91 倍",
       "threshold": "放量倍数≥1.3",
       "pass": false,
       "source": "eastmoney_spot+cache"
     }
   ],
-  "missing": [],
-  "_data_date": "2026-12-08",
+  "missing": [
+    "D2"
+  ],
+  "_data_date": "2026-12-09",
   "_note": "参考指标，不纳入XXFI计算口径，不影响小旭恐惧指数",
   "inputs": {
-    "down": 306,
-    "total": 5221,
-    "down_ratio": 0.058609461788929326,
-    "limit_down": 9,
-    "limit_up": 111,
-    "ld_lu_ratio": 0.08108108108108109,
-    "sh_chg": 1.08,
-    "cyb_chg": 1.51,
-    "etf_down_ratio": 0.0,
-    "volume_mult": 0.9797018832742685,
-    "_data_date": "2026-12-08"
+    "down": 4140,
+    "total": 5222,
+    "down_ratio": 0.7927996936039832,
+    "limit_down": 12,
+    "limit_up": 55,
+    "ld_lu_ratio": 0.21818181818181817,
+    "sh_chg": -0.12,
+    "cyb_chg": -1.35,
+    "etf_down_ratio": null,
+    "volume_mult": 0.9086103709841533,
+    "_data_date": "2026-12-09"
   }
 }
