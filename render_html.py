@@ -50,43 +50,53 @@ SIGNAL_COLOR = {
 THEME_JS = """
 <script>
 (function(){
+  // 首帧前定主题，避免闪白。data-theme=现在渲染什么，data-theme-mode=用户选了什么
   var root=document.documentElement;
-  try{
-    var v=localStorage.getItem("xxfi-theme");
-    if(v!=="light"&&v!=="dark"){
-      v=window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";
-      root.setAttribute("data-theme",v); root.setAttribute("data-theme-mode","auto");
-    } else { root.setAttribute("data-theme",v); root.setAttribute("data-theme-mode",v); }
-  }catch(e){ root.setAttribute("data-theme","dark"); root.setAttribute("data-theme-mode","auto"); }
+  var v=null;
+  try{ v=localStorage.getItem("xxfi-theme"); }catch(e){}
+  if(v==="light"||v==="dark"){ root.setAttribute("data-theme",v); root.setAttribute("data-theme-mode",v); }
+  else { root.setAttribute("data-theme-mode","auto");
+         root.setAttribute("data-theme", window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"); }
 })();
 </script>
 <script>
 (function(){
-  var root=document.documentElement, btn=document.getElementById("themeBtn");
-  if(!btn) return;
-  var mq=window.matchMedia("(prefers-color-scheme: light)");
+  var root=document.documentElement;
+  var mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: light)"):{matches:false};
+  function sys(){ return mq.matches?"light":"dark"; }
   function mode(){ return root.getAttribute("data-theme-mode")||"auto"; }
-  function paint(){
-    var m=mode();
-    btn.querySelectorAll("span").forEach(function(el){
-      el.classList.toggle("on", el.getAttribute("data-mode")===m);
-    });
+  function paint(btn){
+    if(!btn) return;
+    var spans=btn.querySelectorAll("span[data-mode]");
+    for(var i=0;i<spans.length;i++){
+      spans[i].classList.toggle("on", spans[i].getAttribute("data-mode")===mode());
+    }
   }
-  function apply(next){
+  function apply(next,btn){
     root.setAttribute("data-theme-mode",next);
     try{
-      if(next==="auto"){ localStorage.removeItem("xxfi-theme");
-        root.setAttribute("data-theme", mq.matches?"light":"dark"); }
+      if(next==="auto"){ localStorage.removeItem("xxfi-theme"); root.setAttribute("data-theme",sys()); }
       else { localStorage.setItem("xxfi-theme",next); root.setAttribute("data-theme",next); }
-    }catch(e){ root.setAttribute("data-theme", next==="light"?"light":"dark"); }
-    paint();
+    }catch(e){ root.setAttribute("data-theme", next==="dark"?"dark":"light"); }
+    paint(btn);
   }
-  btn.addEventListener("click",function(){
-    var m=mode(); apply(m==="auto"?"light":(m==="light"?"dark":"auto"));
-  });
-  var onSys=function(){ if(mode()==="auto") root.setAttribute("data-theme", mq.matches?"light":"dark"); };
-  if(mq.addEventListener) mq.addEventListener("change",onSys); else if(mq.addListener) mq.addListener(onSys);
-  paint();
+  function boot(){
+    var btn=document.getElementById("themeBtn");
+    if(!btn) return;
+    btn.addEventListener("click",function(ev){
+      // 点哪个就切哪个（自动/浅色/深色），不在三者间轮转
+      var t=ev.target;
+      while(t&&t!==btn&&!t.getAttribute("data-mode")) t=t.parentNode;
+      var want=(t&&t.getAttribute&&t.getAttribute("data-mode"))||"auto";
+      apply(want,btn);
+    });
+    var onSys=function(){ if(mode()==="auto") root.setAttribute("data-theme",sys()); };
+    if(mq.addEventListener) mq.addEventListener("change",onSys);
+    else if(mq.addListener) mq.addListener(onSys);
+    paint(btn);
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot);
+  else boot();
 })();
 </script>
 """
@@ -100,11 +110,15 @@ CSS = """
   --fear:#5fd39a; --greed:#e2705f;
   --up:#e2705f; --down:#5fd39a;
   --track:#1a2029;
-  --seg-am:#3a4150; --seg-md:#5a6478; --seg-tl:#8a94a8;
+  /* 三段成交额：旧版紫（上午浅 → 尾盘深）；深色底上做明度镜像，越晚越亮 */
+  --seg-am:#7b6bc4; --seg-md:#9d8cdd; --seg-tl:#c4b6f0;
   --hero-grad:linear-gradient(180deg,#0f131a 0%,#0a0d12 100%);
   --shadow:none;
-  --mono:"JetBrains Mono","IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  /* 等宽：只用于数字 / 英文标签（不含中文） */
+  --mono:"SF Mono","Cascadia Mono","JetBrains Mono",ui-monospace,Consolas,Menlo,monospace;
+  /* 中文正文：优先苹方 / 鸿蒙 / 雅黑，数字强制等宽对齐 */
+  --sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Hiragino Sans GB",
+    -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
 :root[data-theme="light"]{
   --bg:#f5f6f8; --card:#ffffff; --panel:#ffffff; --panel2:#f7f8fa;
@@ -114,20 +128,21 @@ CSS = """
   --fear:#0e7a4f; --greed:#c0392b;
   --up:#c0392b; --down:#0e7a4f;
   --track:#e9ecf1;
-  --seg-am:#cfd5e0; --seg-md:#98a3b5; --seg-tl:#5c677a;
+  --seg-am:#ded5f2; --seg-md:#b6a3e3; --seg-tl:#7d68c6;
   --hero-grad:linear-gradient(180deg,#ffffff 0%,#f5f6f8 100%);
   --shadow:0 1px 2px rgba(16,24,40,.05);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--ink);font-family:var(--sans);
-  line-height:1.55;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
-  letter-spacing:.005em;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:13px;
+  line-height:1.6;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"lnum" 1;
+  text-rendering:optimizeLegibility;letter-spacing:0;padding:0}
 .term{max-width:1120px;margin:0 auto;padding:0 0 56px;display:block}
 
 /* ── 状态栏 ── */
 .statusbar{display:flex;align-items:center;gap:16px;padding:9px 20px;
   border-bottom:1px solid var(--line);background:var(--panel);
-  font-family:var(--mono);font-size:10px;color:var(--mid);letter-spacing:.05em;flex-wrap:wrap}
+  font-family:var(--sans);font-size:11.5px;color:var(--mid);letter-spacing:.02em;flex-wrap:wrap}
 .statusbar .dot{width:6px;height:6px;border-radius:50%;background:var(--down);flex:none;
   box-shadow:0 0 7px rgba(95,211,154,.5)}
 .statusbar b{color:var(--sub);font-weight:400}
@@ -145,9 +160,9 @@ body{background:var(--bg);color:var(--ink);font-family:var(--sans);
 /* ── 主仪表 ── */
 .hero{padding:24px 20px 20px;border-bottom:1px solid var(--line);background:var(--hero-grad)}
 .hero-top{display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap}
-.xread{display:flex;align-items:baseline;gap:8px;flex:none}
-.xread .n{font-family:var(--mono);font-size:72px;font-weight:600;line-height:.86;
-  letter-spacing:-3px;color:var(--ink)}
+.xread{display:flex;align-items:baseline;gap:11px;flex:none}
+.xread .n{font-family:var(--mono);font-size:72px;font-weight:700;line-height:.88;
+  letter-spacing:-1.5px;color:var(--ink);font-variant-numeric:tabular-nums}
 .xread .l{font-family:var(--mono);font-size:10.5px;color:var(--mid);letter-spacing:.14em}
 .xsay{flex:1;min-width:250px;padding-bottom:6px}
 .xsay .sig{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;
@@ -155,11 +170,12 @@ body{background:var(--bg);color:var(--ink);font-family:var(--sans);
   padding:2px 8px;margin-bottom:8px}
 .xsay .t{font-size:15px;font-weight:600;line-height:1.45}
 .xsay .d{font-size:12px;color:var(--sub);margin-top:5px;max-width:56ch}
+.xsay .dtag{font-size:11.5px;color:var(--mid);margin-top:5px;padding-top:4px;border-top:1px dashed var(--line2);opacity:.9}
 .xmeta{display:flex;flex:none}
 .xmeta .c{padding:0 16px;border-left:1px solid var(--line2)}
 .xmeta .c:first-child{padding-left:0;border-left:0}
 .xmeta .k{font-family:var(--mono);font-size:9.5px;color:var(--mid);letter-spacing:.1em}
-.xmeta .v{font-family:var(--mono);font-size:22px;font-weight:600;letter-spacing:-.6px;margin-top:1px}
+.xmeta .v{font-family:var(--mono);font-size:22px;font-weight:700;letter-spacing:-.3px;margin-top:1px}
 
 /* 刻度尺 */
 .ruler{margin-top:22px;margin-left:18px;margin-right:18px}
@@ -209,36 +225,67 @@ body{background:var(--bg);color:var(--ink);font-family:var(--sans);
   font-weight:400;letter-spacing:.06em;background:none;border:0;padding:0;border-radius:0}
 
 /* ── 冰点 ── */
-.ice-verdict{display:flex;align-items:baseline;gap:12px;padding:10px 0 8px;flex-wrap:wrap}
-.ice-status{font-size:15px;font-weight:700}
+.ice-verdict{display:flex;align-items:baseline;gap:14px;padding:11px 0 10px;flex-wrap:wrap}
+.ice-status{font-size:17px;font-weight:700;letter-spacing:.01em}
 .ice-status.cool{color:var(--sub)}
 .ice-status.fire{color:var(--sig)}
-.ice-sub{font-size:11.5px;color:var(--mid);margin-top:2px}
-.ice-right{margin-left:auto;display:flex;align-items:center;gap:8px}
-.ice-meter{display:flex;gap:3px}
-.ice-cube{width:9px;height:9px;background:var(--line2)}
+.ice-sub{font-size:12.5px;color:var(--mid);margin-top:3px}
+.ice-right{margin-left:auto;display:flex;align-items:center;gap:9px}
+.ice-meter{display:flex;gap:4px}
+.ice-cube{width:11px;height:11px;background:var(--line2)}
 .ice-cube.on{background:var(--sig)}
-.ice-met{font-family:var(--mono);font-size:10.5px;color:var(--mid)}
-.ice-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line2);
-  border:1px solid var(--line2);margin-top:6px}
-.ice-cell{background:var(--panel2);padding:9px 9px 11px}
-.ice-cell .k{font-family:var(--mono);font-size:9px;color:var(--mid);display:flex;gap:4px;align-items:center}
-.ice-cell .key{color:var(--mid)}
-.ice-cell .st{margin-left:auto;font-size:9px}
-.ice-cell .v{font-family:var(--mono);font-size:12.5px;font-weight:600;margin-top:5px;color:var(--ink)}
+.ice-met{font-family:var(--mono);font-size:11.5px;color:var(--mid);white-space:nowrap}
+.ice-grid{display:grid;grid-template-columns:1fr;gap:1px;background:var(--line2);
+  border:1px solid var(--line2);margin-top:8px}
+.ice-cell{background:var(--panel2);padding:9px 12px 10px;min-width:0;align-content:center;
+  display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;align-items:baseline}
+.ice-cell .k{grid-column:1/-1;display:flex;align-items:center;gap:6px;white-space:nowrap;
+  font-size:12.5px;line-height:1.3;color:var(--sub)}
+.ice-cell .key{flex:none;font-family:var(--mono);font-size:10.5px;color:var(--mid);
+  border:1px solid var(--line2);padding:0 4px;line-height:1.5}
+.ice-cell .nm{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.ice-cell .st{flex:none;margin-left:auto;font-size:10.5px;font-weight:600;letter-spacing:.02em}
+.ice-cell .st.pass{color:var(--up)}
+.ice-cell .st.fail{color:var(--mid)}
+.ice-cell .st.na{color:var(--mid);font-weight:400}
+.ice-cell .v{grid-column:1;font-family:var(--sans);font-size:16px;font-weight:600;margin-top:5px;
+  line-height:1.35;color:var(--ink);white-space:nowrap;overflow:visible;
+  font-variant-numeric:tabular-nums;letter-spacing:0}
 .ice-cell .v.pass{color:var(--up)}
 .ice-cell .v.fail{color:var(--ink)}
-.ice-cell .v.na{color:var(--mid);font-size:11px}
-.ice-cell .th{font-size:9px;color:var(--mid);margin-top:3px;line-height:1.35}
+.ice-cell .v.na{color:var(--mid);font-size:13px}
+.ice-cell .th{grid-column:2;font-size:11.5px;color:var(--sub);margin-top:5px;line-height:1.45;
+  text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+.ice-cell .th:before{content:"标准 "}
 
-/* 冰点实操计划 */
-.ice-plan{margin-top:14px}
-.ice-plan-h{font-size:10px;color:var(--mid);letter-spacing:.06em;margin-bottom:5px}
+/* 冰点卡：flex 列，让「实操计划」贴到卡片底部（两卡等高时不出现底部大空白） */
+.grid2>.ice-card{display:flex;flex-direction:column}
+/* 四行等高填充卡片剩余高度，避免「实操计划」上方留一大块空白 */
+.grid2>.ice-card .ice-grid{flex:1;grid-auto-rows:1fr}
+/* 冰点实操计划：默认收起，点标题展开（省首屏空间） */
+.ice-plan{margin-top:auto;padding-top:10px;border-top:1px solid var(--line2)}
+.ice-plan>summary{display:flex;align-items:center;gap:7px;cursor:pointer;list-style:none;
+  font-size:12px;font-weight:600;color:var(--sub);letter-spacing:.03em;
+  user-select:none;outline:none}
+.ice-plan>summary::-webkit-details-marker{display:none}
+.ice-plan>summary:before{content:"";width:0;height:0;flex:none;
+  border-left:5px solid var(--mid);border-top:4px solid transparent;
+  border-bottom:4px solid transparent;transition:transform .15s}
+.ice-plan[open]>summary:before{transform:rotate(90deg)}
+.ice-plan>summary:hover{color:var(--ink)}
+.ice-plan>summary:focus-visible{outline:1px solid var(--sig);outline-offset:2px}
+.ice-plan .pl-n{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--mid);
+  font-weight:400;letter-spacing:.02em}
+.ice-plan[open]>summary .pl-n{visibility:hidden}
+.ice-plan .pl-bd{padding-top:8px;padding-bottom:2px}
+.ice-plan .rw{font-size:11.5px;color:var(--mid);line-height:1.7;padding:2px 0 2px 14px;
+  position:relative;text-indent:0}
+.ice-plan .rw:before{content:"";position:absolute;left:2px;top:12px;width:4px;height:4px;
+  background:var(--mid);border-radius:1px}
+/* 兼容旧结构 */
+.ice-plan .ttl{font-size:12px;font-weight:600;color:var(--sub);margin-bottom:6px}
 .ice-plan ol{list-style:none}
-.ice-plan li{display:grid;grid-template-columns:18px 1fr;gap:7px;padding:6px 0;
-  border-bottom:1px dashed var(--line2);font-size:11.5px;color:var(--sub);line-height:1.5}
-.ice-plan li:last-child{border-bottom:0}
-.ice-plan li .i{font-family:var(--mono);font-size:9.5px;color:var(--mid);padding-top:1px}
+.ice-plan li{padding:5px 0;font-size:11.5px;color:var(--mid);line-height:1.6}
 .ice-plan li b{color:var(--ink);font-weight:600}
 
 /* ── 护盘 ── */
@@ -284,32 +331,40 @@ body{background:var(--bg);color:var(--ink);font-family:var(--sans);
 .guard-more:hover{color:var(--ink)}
 
 /* ── 850 ── */
-.ma850-status{font-size:15px;font-weight:700}
+.ma850-status{font-size:17px;font-weight:700;display:flex;align-items:center;gap:7px}
+.ma850-status:before{content:"";flex:none;width:8px;height:8px;border-radius:50%;
+  background:var(--mid)}
+.ma850-status.entered{color:var(--sig)}
+.ma850-status.entered:before{background:var(--sig)}
+.ma850-status.touched{color:var(--sig)}
+.ma850-status.touched:before{background:transparent;box-shadow:inset 0 0 0 2px var(--sig)}
+.ma850-status.idle{color:var(--sub)}
+.ma850-status.idle:before{background:transparent;box-shadow:inset 0 0 0 2px var(--mid)}
 .ma850-status.below{color:var(--sig)}
 .ma850-status.above{color:var(--sub)}
-.ma850-sub{font-size:11.5px;color:var(--mid);margin-top:3px}
-.ma850-ref{font-family:var(--mono);font-size:10.5px;color:var(--mid);margin-top:6px}
+.ma850-sub{font-size:12.5px;color:var(--mid);margin-top:4px}
+.ma850-ref{font-size:11.5px;color:var(--mid);margin-top:7px;font-family:var(--sans)}
 .ma850-ref-date{font-family:var(--mono);color:var(--sub);font-weight:600}
 .ma850-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line2);
   border:1px solid var(--line2);margin-top:10px}
-.ma850-cell{background:var(--panel2);padding:8px 10px}
+.ma850-cell{background:var(--panel2);padding:11px 13px 12px;min-width:0}
 .ma850-cell.primary{background:var(--panel2);box-shadow:inset 2px 0 0 var(--sig)}
-.ma850-cell .k{font-size:10.5px;color:var(--sub);display:flex;gap:5px;align-items:center}
-.ma850-cell .k .st{margin-left:auto;font-family:var(--mono);font-size:8.5px;padding:0 4px;
-  border-radius:0;white-space:nowrap}
+.ma850-cell .k{font-size:13px;color:var(--sub);display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
+.ma850-cell .k .st{flex:none;margin-left:auto;font-size:10px;padding:1px 5px;
+  border-radius:2px;white-space:nowrap;letter-spacing:.02em}
 .ma850-cell .k .st.below{color:var(--up);background:rgba(226,112,95,.12)}
 .ma850-cell .k .st.touched{color:var(--sig);background:rgba(224,163,62,.12)}
 .ma850-cell .k .st.above{color:var(--down);background:rgba(95,211,154,.1)}
 .ma850-cell .k .st.na{color:var(--mid);background:var(--line2)}
-.ma850-cell .v{font-family:var(--mono);font-size:14px;font-weight:600;margin-top:3px}
+.ma850-cell .v{font-family:var(--mono);font-size:19px;font-weight:600;margin-top:5px;letter-spacing:-.4px;line-height:1.15}
 .ma850-cell .v.below{color:var(--up)}
 .ma850-cell .v.above{color:var(--down)}
 .ma850-cell .d{font-family:var(--mono);font-size:9.5px;color:var(--mid);margin-top:2px;line-height:1.4}
-.ma850-note{font-size:10px;color:var(--mid);margin-top:9px;line-height:1.6}
+.ma850-note{font-size:11.5px;color:var(--mid);margin-top:11px;line-height:1.65}
 
 /* 850 明细行 */
-.ma850-cell .line{font-family:var(--mono);font-size:9.5px;color:var(--mid);margin-top:2px;line-height:1.4}
-.ma850-cell .low{font-family:var(--mono);font-size:9px;color:var(--mid);margin-top:1px;line-height:1.4}
+.ma850-cell .line{font-family:var(--mono);font-size:11.5px;color:var(--mid);margin-top:3px;line-height:1.45}
+.ma850-cell .low{font-family:var(--mono);font-size:11px;color:var(--mid);margin-top:2px;line-height:1.45}
 .ma850-cell .v.up{color:var(--up)}
 .ma850-cell .v.down{color:var(--down)}
 .ice-cell .v{font-size:11px;line-height:1.35;word-break:break-word}
@@ -369,26 +424,90 @@ details.more .inner{padding:0 20px 20px}
 .note{font-size:10.5px;color:var(--mid);margin-top:9px;line-height:1.65}
 .tbl-scroll{overflow-x:auto}
 
+/* ============================================================
+   统一字号层 v2（2026-12-12）
+   · 字号阶梯：10.5 / 11 / 11.5 / 12 / 12.5 / 13 / 14.5 / 15.5 / 17 / 19 / 22 / 54 / 72
+   · 中文一律走 --sans：等宽字体没有中文字形，fallback 会把字距拉歪
+   · 数字一律 tabular-nums，不靠等宽字体对齐
+   ============================================================ */
+.themebtn{font-size:11px;letter-spacing:0}
+.themebtn span{padding:4px 9px}
+.xread .l{font-size:11px}
+.xmeta .k{font-size:10.5px}
+.ruler-lab{font-size:10.5px;letter-spacing:.04em}
+.st .k{font-family:var(--sans);font-size:11px;letter-spacing:.02em;color:var(--mid)}
+.st .v{font-size:15.5px}
+.st .s{font-family:var(--sans);font-size:11.5px;letter-spacing:0}
+.card .sec-h,.ice-head,.ma850-head,.dip-head,.guard-head{font-size:14.5px}
+.ice-tag,.ma850-tag,.dip-tag,.guard-tag{font-family:var(--sans);font-size:11px;letter-spacing:.02em}
+.ice-met{font-size:11.5px}
+.ice-cell .v{font-family:var(--sans);font-size:16px;white-space:nowrap;overflow:visible;grid-column:1}
+.ice-cell .v.na{font-size:13px;color:var(--mid);font-weight:400}
+.g-sub,.dip-sub{font-size:12.5px}
+.g-k{font-family:var(--sans);font-size:11px;letter-spacing:.02em}
+.g-k2{font-family:var(--sans);font-size:11px}
+.g-time{font-size:15px}
+.g-sec-h{font-size:12px}
+.g-sec-h span{font-size:11px}
+.g-legend{font-size:11px}
+.gr-h div{font-family:var(--sans);font-size:10.5px;letter-spacing:.02em}
+.gr-n{font-size:12.5px}
+.gr-v{font-size:12.5px}
+.gr-p{font-size:11px}
+.g-rest{font-size:11.5px}
+.g-share-m{font-size:11.5px}
+.g-x{font-size:10.5px}
+.guard-note{font-size:11px;line-height:1.7}
+.guard-more{font-size:11.5px}
+.ma850-cell .line{font-family:var(--sans);font-size:12px}
+.ma850-cell .low{font-family:var(--sans);font-size:11.5px}
+.dip-cell .k{font-family:var(--sans);font-size:10.5px;letter-spacing:.02em}
+.dip-cell .v{font-size:15px}
+.dip-date{font-size:14px}
+.dip-right{font-family:var(--sans);font-size:11px}
+.dip-bar-labels{font-size:10.5px}
+.dip-trend-note,.dip-note{font-size:11px;line-height:1.7}
+details.more>summary{font-size:12px}
+.score-tbl{font-size:12px}
+.score-tbl th{font-size:10.5px}
+.ref-tbl{font-size:12px}
+.ref-tbl th{font-size:10.5px}
+.ref-tbl td:last-child{font-size:11.5px;line-height:1.6}
+.badge{font-size:10.5px}
+.panel-h{font-size:12px}
+.muted{font-size:12px}
+.note{font-size:11.5px;line-height:1.7}
+.foot{font-size:11px;line-height:1.8}
+
 /* ── 页脚 ── */
 .foot{padding:14px 20px 0;font-size:10.5px;color:var(--mid);line-height:1.75}
 
 @media(max-width:860px){
-  .statusbar{padding:8px 14px;font-size:9.5px;gap:10px}
+  .statusbar{padding:8px 14px;font-size:11px;gap:9px}
+  .themebtn{font-size:10.5px}
   .hero{padding:18px 14px 16px}
   .xread .n{font-size:54px;letter-spacing:-2px}
   .xmeta .c{padding:0 12px}
-  .xmeta .v{font-size:18px}
+  .xmeta .v{font-size:19px}
   .ruler{margin-left:12px;margin-right:12px}
-  .ruler-lab{font-size:8.5px}
+  .ruler-lab{font-size:9.5px}
   .strip{grid-template-columns:1fr 1fr}
   .st:nth-child(2n){border-right:0}
   .st:nth-child(-n+2){border-bottom:1px solid var(--line)}
-  .st{padding:10px 14px}
+  .st{padding:11px 14px}
+  .st .s{font-size:11px}
   .grid2{grid-template-columns:1fr}
-  .card{padding:14px 14px 18px}
-  .ice-grid{grid-template-columns:1fr 1fr}
+  .card{padding:15px 14px 18px}
+  .ice-grid{grid-template-columns:1fr}
+  .ice-cell{padding:9px 11px 10px;grid-template-columns:1fr}
+  .ice-cell .k{font-size:12px;gap:5px}
+  .ice-cell .v{font-size:15px;white-space:normal;grid-column:1}
+  .ice-cell .th{font-size:11px;grid-column:1;text-align:left;margin-top:3px;
+    white-space:normal;overflow:visible}
   .gr{grid-template-columns:84px 1fr 64px 36px;gap:7px}
-  .gr-n{font-size:10.5px}
+  .gr-n{font-size:12px}
+  .ma850-cell{padding:10px 11px}
+  .ma850-cell .v{font-size:17px}
   details.more>summary{padding:11px 14px}
   details.more .inner{padding:0 14px 18px}
   .foot{padding:12px 14px 0}
@@ -504,8 +623,8 @@ def dip_trend_svg(hist, peak90=None):
         bh = base - yv
         is_today = (i == n - 1)
         is_bottom = v <= threshold
-        fill = "#22c55e" if is_bottom else "#cbd5e1"
-        stroke = "#15803d" if is_today else "none"
+        fill = "#c98a2e" if is_bottom else "#cbd5e1"
+        stroke = "#7a5310" if is_today else "none"
         sw = 1.4 if is_today else 0
         svg.append(f'<rect x="{x:.1f}" y="{yv:.1f}" width="{bw:.1f}" height="{max(bh,0.5):.1f}" rx="1.5" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"/>')
     # 白色描边 halo：保证文字压在任意颜色柱体上仍清晰
@@ -531,11 +650,11 @@ def dip_trend_svg(hist, peak90=None):
         # 与首/中/尾标签过近（横向 <30px）时上移一行，避免重叠
         too_close = any(abs(xm - X(j)) < 30 for j in base_idx)
         if too_close:
-            svg.append(f'<text x="{xm:.1f}" y="{h-19:.1f}" font-size="9" font-weight="700" fill="#16a34a" text-anchor="middle" {halo}>{d}</text>')
+            svg.append(f'<text x="{xm:.1f}" y="{h-19:.1f}" font-size="9" font-weight="700" fill="#8a6a2a" text-anchor="middle" {halo}>{d}</text>')
         else:
             # 柱底向上三角，指向窗口内成交额最低日；位于绘图区之外，绝不与参考线/文字冲突
-            svg.append(f'<path d="M{xm:.1f},{base+1:.1f} L{xm-4:.1f},{base+7:.1f} L{xm+4:.1f},{base+7:.1f} Z" fill="#16a34a"/>')
-            svg.append(f'<text x="{xm:.1f}" y="{h-8:.1f}" font-size="9" font-weight="700" fill="#16a34a" text-anchor="middle" {halo}>{d}</text>')
+            svg.append(f'<path d="M{xm:.1f},{base+1:.1f} L{xm-4:.1f},{base+7:.1f} L{xm+4:.1f},{base+7:.1f} Z" fill="#8a6a2a"/>')
+            svg.append(f'<text x="{xm:.1f}" y="{h-8:.1f}" font-size="9" font-weight="700" fill="#8a6a2a" text-anchor="middle" {halo}>{d}</text>')
     svg.append('</svg>')
     return "".join(svg)
 
@@ -549,14 +668,16 @@ def bar(score, cls):
 #   中证2000 优选增强 159552（7-17 冰点实测 20 交易日 +12.22% vs 563300 +7.23%，增强超额 ~+5pp 且回撤减半）；
 #   首批加入中证500/沪深300 大盘宽基对冲，第三批提前至「5-8 日不破低点」避免右侧过晚（8-04 实测 -1.63%）。
 ICE_OP_PLAN = '''
-    <div class="ice-plan">
-      <div class="ttl">冰点实操计划</div>
-      <div class="rw">• 第一批（触发当日尾盘 14:30–15:00 / 最迟次日开盘）：中证2000增强(159552) + 中证1000 + 创业板 + 科创50，占战术桶 1/3</div>
-      <div class="rw">• 第二批（触发后 3–5 日不破前低）：+ 中证500 + 沪深300 + 中证2000，占 1/3</div>
-      <div class="rw">• 第三批（5–8 日收盘不破冰点日低点即补）：补齐 + 恒生科技（卫星仓），占 1/3</div>
-      <div class="rw">• 退出：沪深300 自低点 +8~12% / 高β +15~25% 分批止盈；D1 下跌&lt;2000、涨停&gt;跌停连续 2 日退场</div>
-      <div class="rw">• 铁律：战术桶 ≠ 战略桶（红利/债券不动）· 单信号 ≤ 1/3 · 获利转回红利/债券</div>
-    </div>'''
+    <details class="ice-plan">
+      <summary><span class="pl-t">冰点实操计划</span><span class="pl-n">5 步 · 点开</span></summary>
+      <div class="pl-bd">
+      <div class="rw">第一批（触发当日尾盘 14:30–15:00 / 最迟次日开盘）：中证2000增强(159552) + 中证1000 + 创业板 + 科创50，占战术桶 1/3</div>
+      <div class="rw">第二批（触发后 3–5 日不破前低）：+ 中证500 + 沪深300 + 中证2000，占 1/3</div>
+      <div class="rw">第三批（5–8 日收盘不破冰点日低点即补）：补齐 + 恒生科技（卫星仓），占 1/3</div>
+      <div class="rw">退出：沪深300 自低点 +8~12% / 高β +15~25% 分批止盈；D1 下跌&lt;2000、涨停&gt;跌停连续 2 日退场</div>
+      <div class="rw">铁律：战术桶 ≠ 战略桶（红利/债券不动）· 单信号 ≤ 1/3 · 获利转回红利/债券</div>
+      </div>
+    </details>'''
 
 
 def render_ice_card(b):
@@ -591,10 +712,11 @@ def render_ice_card(b):
         else:
             pc, pt = "na", "—"
         cells += (f'<div class="ice-cell">'
-                  f'<div class="k"><span class="key">{d.get("key","")}</span>{d.get("name","")}'
-                  f'<span class="st">{pt}</span></div>'
+                  f'<div class="k"><span class="key">{d.get("key","")}</span>'
+                  f'<span class="nm">{d.get("name","")}</span>'
+                  f'<span class="st {pc}">{pt}</span></div>'
                   f'<div class="v {pc}">{d.get("value","—")}</div>'
-                  f'<div class="th">（{d.get("threshold","")}）</div>'
+                  f'<div class="th">{d.get("threshold","")}</div>'
                   f'</div>')
     na_txt = f" · {na}项暂未获取" if na else ""
     plan_html = ICE_OP_PLAN
@@ -613,6 +735,38 @@ def render_ice_card(b):
       </div>
       <div class="ice-grid">{cells}</div>{plan_html}
     </div>'''
+
+# 数据源标记 → 中文（报告里的 _src 字段，如 "sina5m / sse(proxy) / szse(proxy)"）
+# 未收录的片段原样保留：宁可露出英文，也不隐藏真实来源
+_SRC_CN = {
+    "sina5m": "新浪 5 分钟",
+    "tencent1m": "腾讯 1 分钟",
+    "sina×4": "新浪 · 4 只指数",
+    "sse(proxy)": "上交所份额 · 代理",
+    "sse(direct)": "上交所份额 · 直连",
+    "szse(proxy)": "深交所份额 · 代理",
+    "szse(direct)": "深交所份额 · 直连",
+    "eastmoney_index": "东财指数",
+    "legu(reuse)": "乐咕（复用）",
+    "eastmoney_spot+cache": "东财实时 + 缓存",
+    "skip": "未取",
+    "none": "未取",
+}
+
+
+def _src_cn(v):
+    if not v or v == "—":
+        return "—"
+    out = []
+    for part in str(v).split(" / "):
+        p = part.strip()
+        if not p:
+            continue
+        if p.startswith("sina_spot"):
+            p = p.replace("sina_spot", "新浪实时").replace("+cache", " + 缓存")
+        out.append(_SRC_CN.get(p, p))
+    return " ／ ".join(out) if out else "—"
+
 
 def _fmt_yi(v):
     """元 → 亿元字符串（NaN/None 返回 —）"""
@@ -651,7 +805,7 @@ def render_dibudian_card(d):
     max90 = d.get("max90_total")
     threshold = d.get("threshold", 0.5)
     emoji = d.get("verdict_emoji", "—")
-    src = d.get("_src") or "—"
+    src = _src_cn(d.get("_src"))
 
     if is_hit is True:
         s_cls, s_txt, sub = "hit", "底部区域日", "地量 · 抛压衰竭，关注机会区域"
@@ -682,7 +836,7 @@ def render_dibudian_card(d):
         trend_html = (
             '<div class="dip-trend">'
             + dip_trend_svg(hist30, peak90=max90)
-            + f'<div class="dip-trend-note">柱体低于红色虚线（近90日峰值×50%）即触发底部区域；最右一根为当日；绿色 ▲ 标记为窗口内成交额最低日。'
+            + f'<div class="dip-trend-note">柱体低于虚线阈值（近90日峰值×50%）即触发底部区域；最右一根为当日；琥珀色 ▲ 标记为窗口内成交额最低日。'
             + f'数据来源：{src}</div></div>'
         )
     else:
@@ -737,6 +891,9 @@ def _px2(v):
         return "—"
 
 
+# 850 卡片的指数展示顺序（大盘 → 中小盘）；未列出的排在最后
+MA850_ORDER = ["上证指数", "沪深300", "创业板指", "中证1000"]
+
 def render_ma850_card(m):
     """850天线抄底坐标卡（旁挂 XXFI，独立、不影响原指标）。无数据返回空串。
 
@@ -755,7 +912,7 @@ def render_ma850_card(m):
     closest_dev = m.get("closest_dev")
     primary = m.get("primary") or {}
     data_date = m.get("_data_date") or "—"
-    src = m.get("_src") or "—"
+    src = _src_cn(m.get("_src"))
 
     if verdict.startswith("entered"):
         s_cls = "entered"
@@ -789,6 +946,9 @@ def render_ma850_card(m):
         ref_label, ref_date, ref_sub = "中证1000 · 上次收盘跌破", "—", "暂未获取"
 
     chip = {"below": "收盘跌破", "touched": "盘中跌破", "above": "线上", "na": "—"}
+    # 展示顺序固定为「大盘 → 中小盘」：上证指数、沪深300、创业板指、中证1000
+    order_key = {n: i for i, n in enumerate(MA850_ORDER)}
+    indices = sorted(indices, key=lambda x: order_key.get(x.get("name"), 99))
     cells = ""
     for x in indices:
         state = x.get("state") if x.get("state") in chip else "na"
@@ -810,10 +970,10 @@ def render_ma850_card(m):
 
     return f'''
     <div class="card ma850-card">
-      <div class="ma850-head">850 天线抄底坐标（plutus） <span class="ma850-tag">短线参考·不影响XXFI</span></div>
+      <div class="ma850-head">850 天线抄底坐标<span class="ma850-tag">短线参考·不影响XXFI</span></div>
       <div class="ma850-main">
         <div>
-          <div class="ma850-status {s_cls}">{m.get("verdict_emoji","—")} {m.get("verdict_text","暂未获取")}</div>
+          <div class="ma850-status {s_cls}">{m.get("verdict_text","暂未获取")}</div>
           <div class="ma850-sub">{sub}</div>
         </div>
         <div class="ma850-right">
@@ -826,7 +986,7 @@ def render_ma850_card(m):
       <div class="ma850-note">
         <b>850线</b> = 最近 850 个交易日收盘均价（移动靶/滞后指标）；收盘跌破 ≠ 立刻见底。
         数据：{src}｜截至 {data_date}。<br>
-        历史小注：中证1000 深度跌破（低于5%）8 次，抄底后 1 年 7/8 为正，但信号后平均仍先跌 10.3%（2010以来周K近似，样本少）。观点来源：plutus（2026-10）。本卡为坐标提示，非投资建议。
+        历史小注：中证1000 深度跌破（低于5%）8 次，抄底后 1 年 7/8 为正，但信号后平均仍先跌 10.3%（2010以来周K近似，样本少）。本卡为坐标提示，非投资建议。
       </div>
     </div>'''
 
@@ -860,6 +1020,11 @@ svg rect.neg{fill:var(--down)}
 .gp-bar i{display:block;height:100%}
 .gp-bar .am{background:var(--seg-am)} .gp-bar .md{background:var(--seg-md)} .gp-bar .tl{background:var(--seg-tl)}
 .gp-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+/* 明细表：铺满整宽后按 52/26/22 分配，两个数字列收在一起，不用横向跳读 */
+.gp-tbl-fit{table-layout:fixed}
+.gp-tbl-fit th:nth-child(1),.gp-tbl-fit td:nth-child(1){width:52%}
+.gp-tbl-fit th:nth-child(2),.gp-tbl-fit td:nth-child(2){width:26%}
+.gp-tbl-fit th:nth-child(3),.gp-tbl-fit td:nth-child(3){width:22%}
 .g-share-r canvas,.g-share-r svg{max-width:100%;height:auto}
 .guardpage .card{background:var(--panel);border-bottom:1px solid var(--line);padding:16px 20px 20px}
 .guardpage .sec-h{display:flex;align-items:baseline;gap:9px;padding-bottom:9px;
@@ -882,7 +1047,20 @@ svg rect.neg{fill:var(--down)}
   .guardpage .card{padding:14px 14px 18px}
   .gp-two{grid-template-columns:1fr}
   .gp-tbl{font-size:11px;min-width:660px}
+  .gp-tbl-fit{min-width:0}
 }
+
+/* ── 详情页字号对齐主页（2026-12-12 统一层）── */
+.guardpage .sub{font-family:var(--sans);font-size:11.5px}
+.gp-tbl{font-size:12.5px}
+.gp-tbl th{font-size:10.5px}
+.gp-tbl td.gp{font-size:11px}
+.guardpage .note{font-size:11.5px;line-height:1.7}
+.guardpage .g-k{font-family:var(--sans);font-size:11px;letter-spacing:.02em}
+.guardpage .g-k2{font-family:var(--sans);font-size:11px}
+.guardpage .g-x{font-size:10.5px}
+.guardpage .dip-trend-note{font-size:11px;line-height:1.7}
+.guardpage .gp-back{font-family:var(--sans);font-size:11.5px}
 """
 
 GUARD_RIGHT = {
@@ -1071,7 +1249,8 @@ def render_guard_page(g):
         W, H, pad = 660, 120, 8
         bw = (W - pad * 2) / len(vals)
         zero = H / 2 + 6
-        seg = ['<svg viewBox="0 0 %d %d" role="img" aria-label="近20日份额净申购">' % (W, H)]
+        seg = ['<svg viewBox="0 0 %d %d" role="img" aria-label="近20日份额净申购" '
+                    'style="width:100%%;height:auto;display:block">' % (W, H)]
         seg.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="#e9e3f7"/>' % (pad, zero, W - pad, zero))
         for i, v in enumerate(vals):
             h = max(1.5, abs(v) / mx * (H / 2 - 10))
@@ -1099,13 +1278,17 @@ def render_guard_page(g):
         except Exception:
             hist_all = []
     det = (hist_all[-1].get("detail") if hist_all else {}) or {}
-    det_rows = ""
     name_map = {c: l for c, l in PANEL_FOR_PAGE}
+    det_list = []
     for c, v in sorted(det.items(), key=lambda kv: -abs(kv[1].get("amt_yi", 0)))[:12]:
-        det_rows += ('<tr><td class="nm">%s</td><td class="num">%+.2f</td><td class="num b">%+.1f</td></tr>'
-                     % (name_map.get(c, c), _g_pct(v.get("dsh_yi")), _g_pct(v.get("amt_yi"))))
-    if not det_rows:
-        det_rows = '<tr><td colspan="3" style="color:#9d97b3">暂未获取</td></tr>'
+        det_list.append('<tr><td class="nm">%s</td><td class="num">%+.2f</td><td class="num b">%+.1f</td></tr>'
+                        % (name_map.get(c, c), _g_pct(v.get("dsh_yi")), _g_pct(v.get("amt_yi"))))
+    if not det_list:
+        det_list = ['<tr><td colspan="3" style="color:var(--mid)">暂未获取</td></tr>']
+    _head = '<thead><tr><th>ETF</th><th>Δ份额(亿份)</th><th>净申购(亿)</th></tr></thead>'
+    # 单表铺满整宽：7~11 只 ETF 三列，横向空间足够，不需要滚动也不需要分栏
+    det_rows = ('<table class="gp-tbl gp-tbl-fit">%s<tbody>%s</tbody></table>'
+                % (_head, "".join(det_list)))
 
     last_d = hist_all[-1] if hist_all else {}
     # 判定流水：读 guard_verdict_history.jsonl（最多 20 行，倒序）；文件缺失时退化为当日 1 行
@@ -1158,8 +1341,7 @@ def render_guard_page(g):
         '  <div class="g-share-r" style="flex:1 1 100%%;max-width:100%%">%s%s</div>\n'
         '  <div class="note">单位：亿元；正 = 净申购（紫），负 = 净赎回（灰）。</div>\n'
         '  <div style="font-size:11px;color:#9d97b3;margin:12px 0 4px">最近一日明细 · %s（%+.1f 亿）</div>\n'
-        '  <div class="gp-two"><div style="overflow-x:auto"><table class="gp-tbl"><thead><tr><th>ETF</th>'
-        '<th>Δ份额(亿份)</th><th>净申购(亿)</th></tr></thead><tbody>%s</tbody></table></div><div></div></div>\n'
+        '  %s\n'
         '</div>\n'
         '<div class="card">\n'
         '  <div class="sec-h">判定流水</div>\n'
@@ -1192,8 +1374,8 @@ def render_guard_shell(guard_card_html, data_date, src):
         '<div class="statusbar">'
         '<a href="./index.html">← 返回首页</a>'
         '<b>国家队护盘追踪 · 明细</b>'
-        '<span>DATE %s</span>'
-        '<span>SRC %s</span>'
+        '<span>日期 %s</span>'
+        '<span>数据源 %s</span>'
         '<span class="sp"></span>'
         '<button class="themebtn" id="themeBtn" type="button" aria-label="切换配色">'
         '<span data-mode="auto">自动</span>'
@@ -1262,7 +1444,15 @@ def render(r, hist, bingdian=None, dibudian=None, ma850=None, guard=None):
     greed = float(r.get("GreedIndex", 0))
     signal = r.get("contrarian_signal") or signal_of(xxfi)
     level = r.get("level", "")
-    advice = r.get("advice", "")
+    # advice 原文形如「市场情绪偏弱…→ 逢低吸纳…　[背离提示·顶部出货（散户追高·主力派发）]」
+    # 方括号那段是附属说明，拆到下一行并弱化，别和主句挤在同一行
+    advice_raw = r.get("advice", "")
+    advice, advice_tag = advice_raw, ""
+    if "[" in advice_raw and advice_raw.rstrip().endswith("]"):
+        _k = advice_raw.rindex("[")
+        advice = advice_raw[:_k].rstrip(" \u3000")
+        advice_tag = advice_raw[_k:].strip().strip("[]").strip()
+    advice_tag_html = ('<div class="dtag">%s</div>' % advice_tag) if advice_tag else ""
     comp = r.get("components", {})
     fear = comp.get("fear", {})
     greed_c = comp.get("greed", {})
@@ -1364,10 +1554,10 @@ def render(r, hist, bingdian=None, dibudian=None, ma850=None, guard=None):
 
 <div class="statusbar">
   <span class="dot"></span><b>XXFI</b>&nbsp; 收盘
-  <span>DATE {data_date}</span>
-  <span>UPD {(gen_at[11:16] if gen_at and len(gen_at) > 16 else gen_at)}</span>
-  <span>BASE {idx_name}</span>
-  <span class="sp">VOL WIN {vw}D</span>
+  <span>日期 {data_date}</span>
+  <span>更新 {(gen_at[11:16] if gen_at and len(gen_at) > 16 else gen_at)}</span>
+  <span>基准 {idx_name}</span>
+  <span class="sp">波动率窗口 {vw} 日</span>
   <button class="themebtn" id="themeBtn" type="button" aria-label="切换配色"><span data-mode="auto">自动</span><span data-mode="light">浅色</span><span data-mode="dark">深色</span></button>
 </div>
 
@@ -1377,10 +1567,10 @@ def render(r, hist, bingdian=None, dibudian=None, ma850=None, guard=None):
     <div class="xsay">
       <div class="sig" style="color:{scolor};border-color:{scolor}">{signal}</div>
       <div class="t">{level}</div>
-      <div class="d">{advice}</div>
+      <div class="d">{advice}</div>{advice_tag_html}
     </div>
     <div class="xmeta">
-      <div class="c"><div class="k">GREED</div><div class="v">{greed}</div></div>
+      <div class="c"><div class="k">贪婪指数</div><div class="v">{greed}</div></div>
     </div>
   </div>
   <div class="ruler">
@@ -1518,7 +1708,7 @@ def main():
     # 详情页（可选）：11 只全表 + 份额曲线 + 判定流水
     if args.guard_page and guard:
         page = render_guard_page(guard)
-        shell = render_guard_shell(page, guard.get("_data_date", ""), guard.get("_src", ""))
+        shell = render_guard_shell(page, guard.get("_data_date", ""), _src_cn(guard.get("_src", "")))
         shell = (shell.replace("__THEMEJS__", THEME_JS)
               .replace("__CSS__", CSS + SIM_CSS).replace("__MORECSS__", GUARD_CSS))
         os.makedirs(os.path.dirname(os.path.abspath(args.guard_page)), exist_ok=True)
