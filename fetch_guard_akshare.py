@@ -492,8 +492,13 @@ def build_guard_inputs(out_dir="output"):
             save_hist(out_dir, hist)
         elif not can_write:
             print("[info] 非交易日或未收盘，份额历史只读不写")
-        net = uniq[asof]["net_yi"]
-        detail = uniq[asof].get("detail", detail)
+        # 容错：非交易日补跑时 can_write=False，若 asof 是「今天才发布、历史里还没有」
+        # 的那一天，uniq 里取不到 → 直接用刚算出的值，不落盘（2026-12-12 周末补跑踩到）
+        if asof in uniq:
+            net = uniq[asof]["net_yi"]
+            detail = uniq[asof].get("detail", detail)
+        else:
+            print("[info] %s 的份额尚未入库（非交易日或首次取得），本次只展示不落库" % asof)
 
     # 3) 深市快照（只落盘，不参与净申购：无历史无法算 Δ）
     sz_shares, sz_navs = read_szse() if exchange_ok else ({}, {})
