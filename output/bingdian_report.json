@@ -40,7 +40,7 @@
   "missing": [
     "D2"
   ],
-  "_data_date": "2026-12-11",
+  "_data_date": "2026-12-12",
   "_note": "参考指标，不纳入XXFI计算口径，不影响小旭恐惧指数",
   "inputs": {
     "down": 2220,
@@ -53,6 +53,6 @@
     "cyb_chg": -0.96,
     "etf_down_ratio": null,
     "volume_mult": 1.1110158078725545,
-    "_data_date": "2026-12-11"
+    "_data_date": "2026-12-12"
   }
 }

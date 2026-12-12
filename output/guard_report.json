@@ -1,6 +1,6 @@
 {
   "_data_date": "2026-12-11",
-  "_generated_at": "2026-12-11 16:22:03",
+  "_generated_at": "2026-12-12 20:05:30",
   "_src": "sina5m / sse(proxy) / szse(proxy)",
   "_note": "旁挂参考卡，不参与 XXFI 计算；形态推断，非身份认定",
   "_rule": "三段任一：占比≥50% 且 金额≥20 亿 且 放量≥2.5 倍",
@@ -482,8 +482,8 @@
   "hit_n": 0,
   "hits": [],
   "share": {
-    "date": "2026-12-10",
-    "net_yi": 32.31,
+    "date": "2026-12-11",
+    "net_yi": 67.06,
     "pos_cnt": 7,
     "basket_cnt": 7,
     "days_pos": 0,
