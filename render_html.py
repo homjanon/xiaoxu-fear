@@ -47,174 +47,354 @@ SIGNAL_COLOR = {
     "SELL": "#dc2626",
 }
 
+THEME_JS = """
+<script>
+(function(){
+  var root=document.documentElement;
+  try{
+    var v=localStorage.getItem("xxfi-theme");
+    if(v!=="light"&&v!=="dark"){
+      v=window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";
+      root.setAttribute("data-theme",v); root.setAttribute("data-theme-mode","auto");
+    } else { root.setAttribute("data-theme",v); root.setAttribute("data-theme-mode",v); }
+  }catch(e){ root.setAttribute("data-theme","dark"); root.setAttribute("data-theme-mode","auto"); }
+})();
+</script>
+<script>
+(function(){
+  var root=document.documentElement, btn=document.getElementById("themeBtn");
+  if(!btn) return;
+  var mq=window.matchMedia("(prefers-color-scheme: light)");
+  function mode(){ return root.getAttribute("data-theme-mode")||"auto"; }
+  function paint(){
+    var m=mode();
+    btn.querySelectorAll("span").forEach(function(el){
+      el.classList.toggle("on", el.getAttribute("data-mode")===m);
+    });
+  }
+  function apply(next){
+    root.setAttribute("data-theme-mode",next);
+    try{
+      if(next==="auto"){ localStorage.removeItem("xxfi-theme");
+        root.setAttribute("data-theme", mq.matches?"light":"dark"); }
+      else { localStorage.setItem("xxfi-theme",next); root.setAttribute("data-theme",next); }
+    }catch(e){ root.setAttribute("data-theme", next==="light"?"light":"dark"); }
+    paint();
+  }
+  btn.addEventListener("click",function(){
+    var m=mode(); apply(m==="auto"?"light":(m==="light"?"dark":"auto"));
+  });
+  var onSys=function(){ if(mode()==="auto") root.setAttribute("data-theme", mq.matches?"light":"dark"); };
+  if(mq.addEventListener) mq.addEventListener("change",onSys); else if(mq.addListener) mq.addListener(onSys);
+  paint();
+})();
+</script>
+"""
+
 CSS = """
 :root{
-  --bg:#eef2f7;--card:#fff;--ink:#1f2937;--sub:#64748b;--line:#e8edf3;
-  --accent:#2563eb;--fear:#0ea5e9;--greed:#f59e0b;
-  --shadow:0 1px 2px rgba(15,23,42,.05),0 6px 20px rgba(15,23,42,.05);
+  --bg:#0a0d12; --card:#11151c; --panel:#11151c; --panel2:#161b24;
+  --line:#232936; --line2:#2d3444;
+  --ink:#e6e9ef; --sub:#98a1b2; --mid:#7d8695; --ink3:#7d8695;
+  --accent:#e0a33e; --sig:#e0a33e;
+  --fear:#5fd39a; --greed:#e2705f;
+  --up:#e2705f; --down:#5fd39a;
+  --track:#1a2029;
+  --seg-am:#3a4150; --seg-md:#5a6478; --seg-tl:#8a94a8;
+  --hero-grad:linear-gradient(180deg,#0f131a 0%,#0a0d12 100%);
+  --shadow:none;
+  --mono:"JetBrains Mono","IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+:root[data-theme="light"]{
+  --bg:#f5f6f8; --card:#ffffff; --panel:#ffffff; --panel2:#f7f8fa;
+  --line:#e2e5eb; --line2:#ecedf2;
+  --ink:#151922; --sub:#4e5666; --mid:#868e9e; --ink3:#868e9e;
+  --accent:#8a4f05; --sig:#8a4f05;
+  --fear:#0e7a4f; --greed:#c0392b;
+  --up:#c0392b; --down:#0e7a4f;
+  --track:#e9ecf1;
+  --seg-am:#cfd5e0; --seg-md:#98a3b5; --seg-tl:#5c677a;
+  --hero-grad:linear-gradient(180deg,#ffffff 0%,#f5f6f8 100%);
+  --shadow:0 1px 2px rgba(16,24,40,.05);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-  background:var(--bg);color:var(--ink);line-height:1.6;padding:28px 16px;-webkit-font-smoothing:antialiased;}
-.wrap{max-width:780px;margin:0 auto;}
-h1{font-size:22px;font-weight:800;letter-spacing:-.3px;}
-.sub{color:var(--sub);font-size:12.5px;margin:6px 0 22px;line-height:1.55;}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:18px;
-  box-shadow:var(--shadow);}
-.hero{display:flex;gap:22px;flex-wrap:wrap;align-items:center;}
-.hero .main{flex:1 1 230px;min-width:0;}
-.hero .gx{flex:1 1 190px;min-width:0;border-left:1px solid var(--line);padding-left:22px;}
-/* —— 冰点参考卡（方案B·全宽横条，独立于hero，置于背离诊断上方）—— */
-.ice-card{background:linear-gradient(160deg,#f0f9ff 0%,#e0f2fe 100%);border:1px solid #bae6fd;border-radius:16px;
-  padding:16px 18px;box-shadow:var(--shadow);}
-.ice-head{font-size:13px;font-weight:800;color:#0369a1;display:flex;align-items:center;gap:5px;margin-bottom:11px;}
-.ice-tag{font-size:10px;font-weight:600;color:#0284c7;background:#e0f2fe;border:1px solid #bae6fd;
-  border-radius:999px;padding:1px 7px;margin-left:auto;white-space:nowrap;}
-.ice-verdict{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;}
-.ice-status{font-size:clamp(21px,5.5vw,30px);font-weight:800;line-height:1.1;}
-.ice-status.fire{color:#dc2626;}      /* 冰点触发 = 恐慌带血筹码 */
-.ice-status.cool{color:#0ea5e9;}      /* 未至冰点 = 冷静 */
-.ice-sub{font-size:11.5px;color:#475569;margin-top:2px;line-height:1.3;}
-.ice-right{text-align:right;min-width:140px;}
-.ice-meter{display:flex;gap:6px;max-width:240px;margin-left:auto;}
-.ice-cube{flex:1;height:8px;border-radius:5px;background:#cbd5e1;}
-.ice-cube.on{background:linear-gradient(90deg,#7dd3fc,#0ea5e9);box-shadow:0 0 6px rgba(14,165,233,.55);}
-.ice-met{font-size:11.5px;color:#0369a1;font-weight:700;margin-top:6px;}
-.ice-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:13px;
-  border-top:1px dashed #bae6fd;padding-top:12px;}
-.ice-cell{background:rgba(255,255,255,.65);border:1px solid #cbe8fb;border-radius:10px;
-  padding:9px 10px;display:flex;flex-direction:column;gap:3px;min-width:0;}
-.ice-cell .k{font-size:11px;font-weight:700;color:#0369a1;display:flex;align-items:center;gap:5px;}
-.ice-cell .k .key{background:#bae6fd;color:#0369a1;border-radius:4px;padding:0 5px;font-size:10px;font-weight:800;}
-.ice-cell .k .st{margin-left:auto;font-size:12px;line-height:1;}
-.ice-cell .v{font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;color:#1f2937;line-height:1.3;overflow-wrap:anywhere;}
-.ice-cell .v.pass{color:#16a34a;} .ice-cell .v.fail{color:#dc2626;} .ice-cell .v.na{color:#94a3b8;}
-.ice-cell .th{font-size:10px;color:#94a3b8;line-height:1.3;overflow-wrap:anywhere;}
-.ice-plan{margin-top:12px;padding:10px 12px;border-top:1px dashed #bae6fd;background:rgba(255,255,255,.55);
-  border-radius:0 0 10px 10px;font-size:11px;line-height:1.75;color:#64748b;}
-.ice-plan .ttl{font-weight:800;color:#dc2626;margin-bottom:4px;font-size:11.5px;}
-.ice-plan .rw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-@media(max-width:560px){ .ice-plan{font-size:10.5px;} }
-/* —— 底部区域判断卡（旁挂 XXFI，置于冰点参考与背离诊断之间）—— */
-.dip-card{background:linear-gradient(160deg,#f0fdf4 0%,#dcfce7 100%);border:1px solid #bbf7d0;border-radius:16px;
-  padding:16px 18px;box-shadow:var(--shadow);}
-.dip-head{font-size:13px;font-weight:800;color:#15803d;display:flex;align-items:center;gap:5px;margin-bottom:11px;}
-.dip-tag{font-size:10px;font-weight:600;color:#16a34a;background:#dcfce7;border:1px solid #bbf7d0;
-  border-radius:999px;padding:1px 7px;margin-left:auto;white-space:nowrap;}
-.dip-main{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;}
-.dip-status{font-size:clamp(21px,5.5vw,30px);font-weight:800;line-height:1.1;}
-.dip-status.hit{color:#16a34a;}        /* 底部区域日 = 地量机会 */
-.dip-status.idle{color:#64748b;}       /* 非底部区域日 */
-.dip-status.na{color:#94a3b8;}         /* 暂未获取 */
-.dip-sub{font-size:11.5px;color:#475569;margin-top:2px;line-height:1.3;}
-.dip-right{text-align:right;min-width:150px;}
-.dip-date{font-size:15px;font-weight:800;color:#15803d;font-variant-numeric:tabular-nums;}
-.dip-date-label{font-size:10px;color:#94a3b8;font-weight:600;margin-bottom:2px;}
-.dip-date-vol{font-size:12px;color:#0f766e;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px;}
-.dip-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:13px;
-  border-top:1px dashed #bbf7d0;padding-top:12px;}
-.dip-cell{background:rgba(255,255,255,.65);border:1px solid #c7f0d2;border-radius:10px;
-  padding:9px 10px;display:flex;flex-direction:column;gap:3px;min-width:0;}
-.dip-cell .k{font-size:11px;font-weight:700;color:#15803d;}
-.dip-cell .v{font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;color:#1f2937;line-height:1.3;overflow-wrap:anywhere;}
-.dip-cell .th{font-size:10px;color:#94a3b8;line-height:1.3;}
-.dip-bar-wrap{margin-top:12px;}
-.dip-bar-track{height:10px;background:#e8edf3;border-radius:6px;overflow:hidden;position:relative;}
-.dip-bar-fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#86efac,#16a34a);}
-.dip-bar-mark{position:absolute;top:-3px;bottom:-3px;left:50%;width:2px;background:#dc2626;}  /* 50%阈值线 */
-.dip-bar-labels{display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-top:4px;}
-.dip-note{font-size:11px;color:#64748b;margin-top:11px;line-height:1.6;}
-.dip-trend{margin-top:14px;}
-.dip-trend svg{width:100%;height:auto;display:block;}
-.dip-trend-note{font-size:10.5px;color:#94a3b8;margin-top:6px;line-height:1.5;}
-/* —— 850天线抄底坐标卡（旁挂 XXFI，置于冰点参考与底部区域之间）—— */
-.ma850-card{background:linear-gradient(160deg,#f7f9ff 0%,#edf1fa 100%);border:1px solid #dbe3f2;border-radius:16px;
-  padding:16px 18px;box-shadow:var(--shadow);}
-.ma850-head{font-size:13px;font-weight:800;color:#3f5b8a;display:flex;align-items:center;gap:5px;margin-bottom:11px;}
-.ma850-tag{font-size:10px;font-weight:600;color:#4c6b9a;background:#eef2fa;border:1px solid #dbe3f2;
-  border-radius:999px;padding:1px 7px;margin-left:auto;white-space:nowrap;}
-.ma850-main{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;}
-.ma850-status{font-size:clamp(21px,5.5vw,30px);font-weight:800;line-height:1.1;}
-.ma850-status.entered{color:#15803d;}   /* 收盘进入 850 抄底区 */
-.ma850-status.touched{color:#3f5b8a;}   /* 盘中跌破后收回（雾蓝，不用亮琥珀） */
-.ma850-status.idle{color:#64748b;}      /* 未到 */
-.ma850-status.na{color:#94a3b8;}
-.ma850-sub{font-size:11.5px;color:#5b6b82;margin-top:2px;line-height:1.3;}
-.ma850-right{text-align:right;min-width:170px;}
-.ma850-ref-label{font-size:10px;color:#94a3b8;font-weight:600;margin-bottom:2px;}
-.ma850-ref-date{font-size:15px;font-weight:800;color:#334e7a;font-variant-numeric:tabular-nums;}
-.ma850-ref-sub{font-size:10.5px;color:#4c6b9a;font-weight:600;margin-top:1px;line-height:1.4;}
-.ma850-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:13px;
-  border-top:1px dashed #dbe3f2;padding-top:12px;}
-.ma850-cell{background:rgba(255,255,255,.78);border:1px solid #e2e8f5;border-radius:10px;
-  padding:9px 10px;display:flex;flex-direction:column;gap:3px;min-width:0;}
-.ma850-cell.primary{border-color:#8aa4d6;box-shadow:inset 0 0 0 1px #8aa4d6;}
-.ma850-cell .k{font-size:11px;font-weight:700;color:#3f5b8a;display:flex;align-items:center;gap:4px;min-width:0;}
-.ma850-cell .k .st{margin-left:auto;font-size:9.5px;font-weight:800;padding:0 4px;border-radius:4px;white-space:nowrap;flex:none;}
-.ma850-cell .k .st.below{color:#15803d;background:#dcfce7;}
-.ma850-cell .k .st.touched{color:#3f5b8a;background:#e6edf9;}
-.ma850-cell .k .st.above{color:#64748b;background:#f1f5f9;}
-.ma850-cell .k .st.na{color:#94a3b8;background:#f1f5f9;}
-.ma850-cell .v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;}
-.ma850-cell .v.up{color:#dc2626;}      /* 线上（A股红涨） */
-.ma850-cell .v.down{color:#16a34a;}    /* 线下（A股绿跌） */
-.ma850-cell .v.flat{color:#64748b;}
-.ma850-cell .line{font-size:10.5px;color:#5f6b80;font-variant-numeric:tabular-nums;line-height:1.3;overflow-wrap:anywhere;}
-.ma850-cell .low{font-size:10px;color:#94a3b8;font-variant-numeric:tabular-nums;line-height:1.3;overflow-wrap:anywhere;}
-.ma850-note{font-size:10.5px;color:#6b7280;margin-top:11px;line-height:1.6;}
-.ma850-note b{color:#3f5b8a;}
-.big{font-size:clamp(46px,13vw,60px);font-weight:800;line-height:1;letter-spacing:-1.5px;}
-.big.sub2{font-size:clamp(36px,11vw,46px);}
-.label{font-size:13px;color:var(--sub);margin-top:8px;}
-.badge{display:inline-block;padding:4px 12px;border-radius:999px;color:#fff;font-size:13px;font-weight:700;
-  margin-top:12px;letter-spacing:.3px;}
-.advice{margin-top:16px;font-size:14px;background:#f8fafc;border-radius:12px;padding:12px 14px;
-  border:1px solid var(--line);line-height:1.55;}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;}
-.panel-h{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;margin-bottom:10px;}
-.panel-h.fear{color:var(--fear);} .panel-h.greed{color:var(--greed);}
-.panel-h .dot{width:9px;height:9px;border-radius:50%;flex:none;}
-.panel-h.fear .dot{background:var(--fear);} .panel-h.greed .dot{background:var(--greed);}
-.sec-h{font-size:15px;font-weight:700;margin-bottom:12px;}
-.score-tbl{table-layout:fixed;width:100%;border-collapse:collapse;font-size:13px;margin-bottom:2px;}
-.score-tbl th,.score-tbl td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle;}
-.score-tbl th{color:var(--sub);font-weight:600;background:#f8fafc;font-size:11.5px;}
-.score-tbl td.dim{font-weight:600;font-size:13px;color:var(--ink);}
-.score-tbl td.raw{font-size:11.5px;color:var(--sub);overflow-wrap:anywhere;line-height:1.35;word-break:break-word;}
-.score-tbl td.sc{vertical-align:middle;}
-.sc-num{display:block;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;margin-bottom:5px;}
-.bar{height:6px;background:#eef2f7;border-radius:6px;overflow:hidden;width:100%;}
-.bar>i{display:block;height:100%;border-radius:6px;}
-.bar.fear>i{background:var(--fear);}
-.bar.greed>i{background:var(--greed);}
-table{width:100%;border-collapse:collapse;font-size:13px;}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle;}
-th{color:var(--sub);font-weight:600;background:#fafbfc;font-size:12px;}
-td.raw-gen{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;}
-.note{font-size:12.5px;color:var(--sub);margin-top:10px;background:#f8fafc;border-radius:8px;padding:10px 12px;line-height:1.5;}
-.note b{color:var(--ink);}
-.trend svg{width:100%;height:auto;display:block;}
-.legend{font-size:12px;color:var(--sub);margin:6px 0 12px;}
-.legend b{color:var(--ink);}
-.muted{color:var(--sub);font-size:13px;}
-.foot{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.6;}
-code{background:#eef2f7;padding:1px 5px;border-radius:4px;font-size:12px;}
-.tbl-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -2px;}
-.tbl-scroll .ref-tbl{min-width:460px;}
-.tbl-scroll .hist-tbl{min-width:540px;}
-@media(max-width:560px){
-  body{padding:18px 12px;}
-  .grid{grid-template-columns:1fr;}
-  .hero .gx{border-left:none;padding-left:0;border-top:1px solid var(--line);padding-top:16px;margin-top:6px;}
-  .ice-grid{grid-template-columns:repeat(2,1fr);}
-  .ice-right{text-align:left;min-width:0;}
-  .ice-meter{margin-left:0;}
-  .dip-grid{grid-template-columns:repeat(2,1fr);}
-  .dip-right{text-align:left;min-width:0;}
-  .ma850-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
-  .ma850-right{text-align:left;min-width:0;}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);
+  line-height:1.55;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  letter-spacing:.005em;padding:0}
+.term{max-width:1120px;margin:0 auto;padding:0 0 56px;display:block}
+
+/* ── 状态栏 ── */
+.statusbar{display:flex;align-items:center;gap:16px;padding:9px 20px;
+  border-bottom:1px solid var(--line);background:var(--panel);
+  font-family:var(--mono);font-size:10px;color:var(--mid);letter-spacing:.05em;flex-wrap:wrap}
+.statusbar .dot{width:6px;height:6px;border-radius:50%;background:var(--down);flex:none;
+  box-shadow:0 0 7px rgba(95,211,154,.5)}
+.statusbar b{color:var(--sub);font-weight:400}
+.statusbar a{color:var(--sub);text-decoration:none;border-bottom:1px solid var(--line2)}
+.statusbar a:hover{color:var(--ink)}
+.statusbar .sp{margin-left:auto}
+.themebtn{display:inline-flex;align-items:center;border:1px solid var(--line2);
+  background:var(--panel2);padding:0;cursor:pointer;font-family:var(--mono);font-size:9.5px;
+  letter-spacing:.06em;color:var(--mid);overflow:hidden}
+.themebtn span{padding:3px 7px;border-right:1px solid var(--line2)}
+.themebtn span:last-child{border-right:0}
+.themebtn span.on{color:var(--ink);background:var(--panel);font-weight:600}
+.themebtn:focus-visible{outline:2px solid var(--sig);outline-offset:1px}
+
+/* ── 主仪表 ── */
+.hero{padding:24px 20px 20px;border-bottom:1px solid var(--line);background:var(--hero-grad)}
+.hero-top{display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap}
+.xread{display:flex;align-items:baseline;gap:8px;flex:none}
+.xread .n{font-family:var(--mono);font-size:72px;font-weight:600;line-height:.86;
+  letter-spacing:-3px;color:var(--ink)}
+.xread .l{font-family:var(--mono);font-size:10.5px;color:var(--mid);letter-spacing:.14em}
+.xsay{flex:1;min-width:250px;padding-bottom:6px}
+.xsay .sig{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;
+  letter-spacing:.14em;color:var(--sig);border:1px solid var(--sig);background:transparent;
+  padding:2px 8px;margin-bottom:8px}
+.xsay .t{font-size:15px;font-weight:600;line-height:1.45}
+.xsay .d{font-size:12px;color:var(--sub);margin-top:5px;max-width:56ch}
+.xmeta{display:flex;flex:none}
+.xmeta .c{padding:0 16px;border-left:1px solid var(--line2)}
+.xmeta .c:first-child{padding-left:0;border-left:0}
+.xmeta .k{font-family:var(--mono);font-size:9.5px;color:var(--mid);letter-spacing:.1em}
+.xmeta .v{font-family:var(--mono);font-size:22px;font-weight:600;letter-spacing:-.6px;margin-top:1px}
+
+/* 刻度尺 */
+.ruler{margin-top:22px;margin-left:18px;margin-right:18px}
+.ruler-track{height:6px;background:var(--panel2);position:relative;border:1px solid var(--line);display:flex}
+.ruler-track .z{height:100%}
+.ruler-track .z1{background:#3a2a22;flex:25}
+.ruler-track .z2{background:#57402a;flex:15}
+.ruler-track .z3{background:#333c4e;flex:20}
+.ruler-track .z4{background:#2c4148;flex:15}
+.ruler-track .z5{background:#2a4a3a;flex:25}
+:root[data-theme="light"] .ruler-track .z1{background:#f2d9cf}
+:root[data-theme="light"] .ruler-track .z2{background:#f7e4c6}
+:root[data-theme="light"] .ruler-track .z3{background:#e6e9f1}
+:root[data-theme="light"] .ruler-track .z4{background:#dbeae9}
+:root[data-theme="light"] .ruler-track .z5{background:#d6ebdd}
+.ruler-pin{position:absolute;top:-8px;bottom:-8px;width:2px;background:var(--sig);
+  box-shadow:0 0 10px rgba(224,163,62,.5)}
+.ruler-pin:after{content:"";position:absolute;left:50%;top:-5px;width:7px;height:7px;
+  background:var(--sig);transform:translateX(-50%) rotate(45deg)}
+.ruler-lab{display:flex;justify-content:space-between;margin-top:7px;
+  font-family:var(--mono);font-size:9.5px;color:var(--mid);letter-spacing:.08em}
+
+/* ── 四指标横条 ── */
+.strip{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+.st{padding:12px 20px;border-right:1px solid var(--line)}
+.st:last-child{border-right:0}
+.st .k{font-family:var(--mono);font-size:9.5px;color:var(--mid);letter-spacing:.1em}
+.st .v{font-size:14px;font-weight:600;margin-top:3px}
+.st .v.warn{color:var(--sig)}
+.st .s{font-family:var(--mono);font-size:10.5px;color:var(--mid);margin-top:2px}
+
+/* ── 面板网格 ── */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);
+  border-bottom:1px solid var(--line)}
+.grid2 .card,.grid2 .pnl{background:var(--panel)}
+
+/* ── 通用卡片 = 终端面板（兼容 sim_block 的 .card） ── */
+.card{background:var(--panel);border:0;border-bottom:1px solid var(--line);
+  border-radius:0;padding:16px 20px 20px;box-shadow:var(--shadow)}
+.grid2>.card{padding:16px 18px 18px}
+.card .sec-h,.ice-head,.ma850-head,.dip-head,.guard-head{
+  display:flex;align-items:baseline;gap:9px;padding-bottom:9px;
+  border-bottom:1px solid var(--line2);margin-bottom:2px;
+  font-size:13px;font-weight:600;color:var(--ink);letter-spacing:0}
+.ice-tag,.ma850-tag,.dip-tag,.guard-tag{
+  margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--mid);
+  font-weight:400;letter-spacing:.06em;background:none;border:0;padding:0;border-radius:0}
+
+/* ── 冰点 ── */
+.ice-verdict{display:flex;align-items:baseline;gap:12px;padding:10px 0 8px;flex-wrap:wrap}
+.ice-status{font-size:15px;font-weight:700}
+.ice-status.cool{color:var(--sub)}
+.ice-status.fire{color:var(--sig)}
+.ice-sub{font-size:11.5px;color:var(--mid);margin-top:2px}
+.ice-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.ice-meter{display:flex;gap:3px}
+.ice-cube{width:9px;height:9px;background:var(--line2)}
+.ice-cube.on{background:var(--sig)}
+.ice-met{font-family:var(--mono);font-size:10.5px;color:var(--mid)}
+.ice-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line2);
+  border:1px solid var(--line2);margin-top:6px}
+.ice-cell{background:var(--panel2);padding:9px 9px 11px}
+.ice-cell .k{font-family:var(--mono);font-size:9px;color:var(--mid);display:flex;gap:4px;align-items:center}
+.ice-cell .key{color:var(--mid)}
+.ice-cell .st{margin-left:auto;font-size:9px}
+.ice-cell .v{font-family:var(--mono);font-size:12.5px;font-weight:600;margin-top:5px;color:var(--ink)}
+.ice-cell .v.pass{color:var(--up)}
+.ice-cell .v.fail{color:var(--ink)}
+.ice-cell .v.na{color:var(--mid);font-size:11px}
+.ice-cell .th{font-size:9px;color:var(--mid);margin-top:3px;line-height:1.35}
+
+/* 冰点实操计划 */
+.ice-plan{margin-top:14px}
+.ice-plan-h{font-size:10px;color:var(--mid);letter-spacing:.06em;margin-bottom:5px}
+.ice-plan ol{list-style:none}
+.ice-plan li{display:grid;grid-template-columns:18px 1fr;gap:7px;padding:6px 0;
+  border-bottom:1px dashed var(--line2);font-size:11.5px;color:var(--sub);line-height:1.5}
+.ice-plan li:last-child{border-bottom:0}
+.ice-plan li .i{font-family:var(--mono);font-size:9.5px;color:var(--mid);padding-top:1px}
+.ice-plan li b{color:var(--ink);font-weight:600}
+
+/* ── 护盘 ── */
+.g-verdict{font-size:15px;font-weight:700}
+.g-verdict.none{color:var(--sub)}
+.g-verdict.buy{color:var(--sig)}
+.g-verdict.weak{color:var(--sig)}
+.g-sub{font-size:11.5px;color:var(--mid);margin-top:4px;line-height:1.5}
+.g-main{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0 8px;flex-wrap:wrap}
+.g-right{text-align:right;flex:none}
+.g-k{font-family:var(--mono);font-size:9.5px;color:var(--mid);letter-spacing:.08em}
+.g-time{font-family:var(--mono);font-size:14px;font-weight:600;margin-top:2px}
+.g-k2{font-family:var(--mono);font-size:10px;color:var(--mid)}
+.g-sec{margin-top:6px}
+.g-sec-h{font-size:11px;color:var(--sub);margin-bottom:5px}
+.g-sec-h b{color:var(--sig);font-family:var(--mono);margin-right:3px}
+.g-sec-h span{color:var(--mid);font-size:10px}
+.g-legend{display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--mid);margin-bottom:4px}
+.g-legend i{width:9px;height:6px;display:inline-block}
+.g-legend i.am{background:var(--seg-am)} .g-legend i.md{background:var(--seg-md)} .g-legend i.tl{background:var(--seg-tl)}
+.gr{display:grid;grid-template-columns:96px 1fr 74px 40px;align-items:center;gap:9px;padding:5px 0}
+.gr-h div{font-family:var(--mono);font-size:9px;color:var(--mid);text-align:right}
+.gr-h .nh{text-align:left}
+.gr-n{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gr-b{height:9px;background:var(--track);display:flex;overflow:hidden;min-width:60px}
+.gr-b .sg{height:100%;display:block}
+.gr-b .sg.am{background:var(--seg-am)} .gr-b .sg.md{background:var(--seg-md)} .gr-b .sg.tl{background:var(--seg-tl)}
+.gr-v{font-family:var(--mono);font-size:11.5px;text-align:right;white-space:nowrap}
+.gr-p{font-family:var(--mono);font-size:10.5px;text-align:right;color:var(--mid)}
+.gr.hit .gr-n{color:var(--sig)}
+.g-rest{font-size:10.5px;color:var(--mid);margin-top:6px}
+.g-rest b{color:var(--ink)}
+.g-sep{height:1px;background:var(--line2);margin:10px 0}
+.g-share{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.g-share-l{min-width:0;flex:1}
+.g-share-v{font-family:var(--mono);font-size:22px;font-weight:600;letter-spacing:-.5px;color:var(--sig)}
+.g-share-m{font-family:var(--mono);font-size:10.5px;color:var(--mid);margin-top:2px}
+.g-share-r{flex:0 1 260px;min-width:140px}
+.g-x{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--mid)}
+.guard-note{font-size:10px;color:var(--mid);margin-top:10px;line-height:1.6}
+.guard-more{font-family:var(--mono);font-size:10.5px;color:var(--sub);text-decoration:none;
+  border-bottom:1px solid var(--line2)}
+.guard-more:hover{color:var(--ink)}
+
+/* ── 850 ── */
+.ma850-status{font-size:15px;font-weight:700}
+.ma850-status.below{color:var(--sig)}
+.ma850-status.above{color:var(--sub)}
+.ma850-sub{font-size:11.5px;color:var(--mid);margin-top:3px}
+.ma850-ref{font-family:var(--mono);font-size:10.5px;color:var(--mid);margin-top:6px}
+.ma850-ref-date{font-family:var(--mono);color:var(--sub);font-weight:600}
+.ma850-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line2);
+  border:1px solid var(--line2);margin-top:10px}
+.ma850-cell{background:var(--panel2);padding:8px 10px}
+.ma850-cell.primary{background:var(--panel2);box-shadow:inset 2px 0 0 var(--sig)}
+.ma850-cell .k{font-size:10.5px;color:var(--sub);display:flex;gap:5px;align-items:center}
+.ma850-cell .k .st{margin-left:auto;font-family:var(--mono);font-size:8.5px;padding:0 4px;
+  border-radius:0;white-space:nowrap}
+.ma850-cell .k .st.below{color:var(--up);background:rgba(226,112,95,.12)}
+.ma850-cell .k .st.touched{color:var(--sig);background:rgba(224,163,62,.12)}
+.ma850-cell .k .st.above{color:var(--down);background:rgba(95,211,154,.1)}
+.ma850-cell .k .st.na{color:var(--mid);background:var(--line2)}
+.ma850-cell .v{font-family:var(--mono);font-size:14px;font-weight:600;margin-top:3px}
+.ma850-cell .v.below{color:var(--up)}
+.ma850-cell .v.above{color:var(--down)}
+.ma850-cell .d{font-family:var(--mono);font-size:9.5px;color:var(--mid);margin-top:2px;line-height:1.4}
+.ma850-note{font-size:10px;color:var(--mid);margin-top:9px;line-height:1.6}
+
+/* 850 明细行 */
+.ma850-cell .line{font-family:var(--mono);font-size:9.5px;color:var(--mid);margin-top:2px;line-height:1.4}
+.ma850-cell .low{font-family:var(--mono);font-size:9px;color:var(--mid);margin-top:1px;line-height:1.4}
+.ma850-cell .v.up{color:var(--up)}
+.ma850-cell .v.down{color:var(--down)}
+.ice-cell .v{font-size:11px;line-height:1.35;word-break:break-word}
+.ice-cell .th{font-size:8.5px;color:var(--mid);margin-top:3px;line-height:1.3}
+.g-verdict .g-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.g-verdict.none .g-dot{background:var(--mid)}
+.g-verdict.buy .g-dot,.g-verdict.weak .g-dot{background:var(--sig)}
+
+/* ── 底部 ── */
+.dip-status{font-size:15px;font-weight:700}
+.dip-status.yes{color:var(--sig)}
+.dip-status.no{color:var(--sub)}
+.dip-sub{font-size:11.5px;color:var(--mid);margin-top:3px}
+.dip-main{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.dip-cell{flex:1;min-width:88px;background:var(--panel2);border:1px solid var(--line2);padding:8px 10px}
+.dip-cell .k{font-family:var(--mono);font-size:9px;color:var(--mid);letter-spacing:.06em}
+.dip-cell .v{font-family:var(--mono);font-size:13.5px;font-weight:600;margin-top:3px}
+.dip-date{font-family:var(--mono);font-size:13.5px;font-weight:600;color:var(--sig)}
+.dip-right{margin-left:auto;text-align:right;font-family:var(--mono);font-size:10px;color:var(--mid)}
+.dip-bar-wrap{margin-top:12px}
+.dip-bar-track{height:10px;background:var(--track);position:relative;border:1px solid var(--line2)}
+.dip-bar-fill{position:absolute;left:0;top:0;bottom:0;background:var(--seg-md);opacity:.55}
+.dip-bar-mark{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--sig)}
+.dip-bar-labels{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--mid);margin-top:6px}
+.dip-trend{margin-top:12px}
+.dip-trend-note{font-size:10px;color:var(--mid);margin-top:4px}
+.dip-note{font-size:10px;color:var(--mid);margin-top:9px;line-height:1.6}
+
+/* ── 分项得分 / 对照 / 历史（折叠区） ── */
+details.more{margin-top:0;border-bottom:1px solid var(--line);background:var(--panel)}
+details.more>summary{padding:12px 20px;cursor:pointer;font-family:var(--mono);font-size:11px;
+  color:var(--sub);letter-spacing:.04em;list-style:none;display:flex;align-items:center;gap:7px}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary:before{content:"▸";color:var(--mid);font-size:10px;transition:transform .15s}
+details.more[open]>summary:before{transform:rotate(90deg)}
+details.more>summary:hover{color:var(--ink)}
+details.more .inner{padding:0 20px 20px}
+.score-tbl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px;margin-top:4px}
+.score-tbl th{font-size:9px;font-weight:400;color:var(--mid);letter-spacing:.08em;text-align:right;
+  padding:6px 0;border-bottom:1px solid var(--line2)}
+.score-tbl th:first-child{text-align:left}
+.score-tbl td{padding:6px 0;border-bottom:1px solid var(--line2);text-align:right}
+.score-tbl td:first-child{text-align:left;font-family:var(--sans);color:var(--sub)}
+.score-tbl td.dim{color:var(--sub)} .score-tbl td.raw{color:var(--ink)}
+.score-tbl .sc-num{font-weight:600;margin-right:5px}
+.ref-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-top:4px}
+.ref-tbl th{font-family:var(--mono);font-size:9px;font-weight:400;color:var(--mid);text-align:left;
+  padding:6px 0;border-bottom:1px solid var(--line2)}
+.ref-tbl td{padding:6px 0;border-bottom:1px solid var(--line2);color:var(--sub)}
+.ref-tbl td:last-child{color:var(--mid);font-size:10.5px}
+.badge{display:inline-block;font-family:var(--mono);font-size:9.5px;padding:1px 5px;
+  border-radius:0;color:#fff;font-weight:600}
+.panel-h{font-size:11px;color:var(--sub);margin:10px 0 2px;display:flex;align-items:center;gap:5px}
+.panel-h .dot{width:6px;height:6px;border-radius:50%;display:inline-block}
+.panel-h.fear .dot{background:var(--fear)} .panel-h.greed .dot{background:var(--greed)}
+.muted{color:var(--mid);font-size:11px}
+.note{font-size:10.5px;color:var(--mid);margin-top:9px;line-height:1.65}
+.tbl-scroll{overflow-x:auto}
+
+/* ── 页脚 ── */
+.foot{padding:14px 20px 0;font-size:10.5px;color:var(--mid);line-height:1.75}
+
+@media(max-width:860px){
+  .statusbar{padding:8px 14px;font-size:9.5px;gap:10px}
+  .hero{padding:18px 14px 16px}
+  .xread .n{font-size:54px;letter-spacing:-2px}
+  .xmeta .c{padding:0 12px}
+  .xmeta .v{font-size:18px}
+  .ruler{margin-left:12px;margin-right:12px}
+  .ruler-lab{font-size:8.5px}
+  .strip{grid-template-columns:1fr 1fr}
+  .st:nth-child(2n){border-right:0}
+  .st:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .st{padding:10px 14px}
+  .grid2{grid-template-columns:1fr}
+  .card{padding:14px 14px 18px}
+  .ice-grid{grid-template-columns:1fr 1fr}
+  .gr{grid-template-columns:84px 1fr 64px 36px;gap:7px}
+  .gr-n{font-size:10.5px}
+  details.more>summary{padding:11px 14px}
+  details.more .inner{padding:0 14px 18px}
+  .foot{padding:12px 14px 0}
 }
 """
+
 
 def load_json(path):
     with open(path, encoding="utf-8") as f:
@@ -370,7 +550,7 @@ def bar(score, cls):
 #   首批加入中证500/沪深300 大盘宽基对冲，第三批提前至「5-8 日不破低点」避免右侧过晚（8-04 实测 -1.63%）。
 ICE_OP_PLAN = '''
     <div class="ice-plan">
-      <div class="ttl">📋 冰点实操计划（战术桶·仅抢反弹，非长持）</div>
+      <div class="ttl">冰点实操计划</div>
       <div class="rw">• 第一批（触发当日尾盘 14:30–15:00 / 最迟次日开盘）：中证2000增强(159552) + 中证1000 + 创业板 + 科创50，占战术桶 1/3</div>
       <div class="rw">• 第二批（触发后 3–5 日不破前低）：+ 中证500 + 沪深300 + 中证2000，占 1/3</div>
       <div class="rw">• 第三批（5–8 日收盘不破冰点日低点即补）：补齐 + 恒生科技（卫星仓），占 1/3</div>
@@ -390,7 +570,7 @@ def render_ice_card(b):
         return ""
     verdict = b.get("verdict")
     dims = b.get("dimensions", [])
-    emoji = b.get("verdict_emoji", "🧊")
+    emoji = b.get("verdict_emoji", "")
     if verdict:
         s_cls, s_txt, sub = "fire", "冰点触发", "极端恐慌 · 带血筹码居多的时机"
     else:
@@ -405,9 +585,9 @@ def render_ice_card(b):
     for d in dims:
         p = d.get("pass")
         if p is True:
-            pc, pt = "pass", "✅"
+            pc, pt = "pass", "达"
         elif p is False:
-            pc, pt = "fail", "❌"
+            pc, pt = "fail", "未达"
         else:
             pc, pt = "na", "—"
         cells += (f'<div class="ice-cell">'
@@ -420,10 +600,10 @@ def render_ice_card(b):
     plan_html = ICE_OP_PLAN
     return f'''
     <div class="card ice-card">
-      <div class="ice-head">❄ 冰点参考（A股极端恐慌） <span class="ice-tag">参考指标·不影响XXFI</span></div>
+      <div class="ice-head">冰点参考<span class="ice-tag">参考指标·不影响XXFI</span></div>
       <div class="ice-verdict">
         <div>
-          <div class="ice-status {s_cls}">{emoji} {s_txt}</div>
+          <div class="ice-status {s_cls}">{s_txt}</div>
           <div class="ice-sub">{sub}</div>
         </div>
         <div class="ice-right">
@@ -510,7 +690,7 @@ def render_dibudian_card(d):
 
     return f'''
     <div class="card dip-card">
-      <div class="dip-head">🌱 底部区域判断（地量区域） <span class="dip-tag">参考指标·不影响XXFI</span></div>
+      <div class="dip-head">底部区域判断（地量区域） <span class="dip-tag">参考指标·不影响XXFI</span></div>
       <div class="dip-main">
         <div>
           <div class="dip-status {s_cls}">{emoji} {s_txt}</div>
@@ -630,7 +810,7 @@ def render_ma850_card(m):
 
     return f'''
     <div class="card ma850-card">
-      <div class="ma850-head">📐 850天线抄底坐标（plutus） <span class="ma850-tag">短线参考·不影响XXFI</span></div>
+      <div class="ma850-head">850 天线抄底坐标（plutus） <span class="ma850-tag">短线参考·不影响XXFI</span></div>
       <div class="ma850-main">
         <div>
           <div class="ma850-status {s_cls}">{m.get("verdict_emoji","—")} {m.get("verdict_text","暂未获取")}</div>
@@ -652,96 +832,59 @@ def render_ma850_card(m):
 
 
 GUARD_CSS = r"""
-/* —— 国家队护盘追踪卡（旁挂 XXFI，置于冰点参考与 850 坐标之间）—— */
-.guard-card{background:linear-gradient(160deg,#fbfaff 0%,#f4f1fc 100%);border:1px solid #e9e3f7;border-radius:16px;
-  padding:18px 20px;box-shadow:var(--shadow);overflow:hidden;}
-.guard-head{font-size:13px;font-weight:800;color:#6a5aa8;display:flex;align-items:center;gap:5px;margin-bottom:14px;flex-wrap:wrap;}
-.guard-tag{font-size:10px;font-weight:600;color:#7a6bb5;background:#f1ecfb;border:1px solid #e9e3f7;
-  border-radius:999px;padding:1px 7px;margin-left:auto;white-space:nowrap;}
-.g-main{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;}
-.g-left{min-width:0;}
-.g-verdict{font-size:clamp(22px,6vw,28px);font-weight:800;line-height:1.15;display:flex;align-items:center;gap:9px;}
-.g-verdict .g-dot{width:13px;height:13px;border-radius:50%;flex:none;display:inline-block;}
-.g-verdict.buy{color:#5b4a9e;}
-.g-verdict.buy .g-dot{background:#8b7ad6;box-shadow:0 0 0 4px #ece7fa;}
-.g-verdict.weak{color:#8a7fb8;}
-.g-verdict.weak .g-dot{background:#b8abdf;box-shadow:0 0 0 4px #f2eefb;}
-.g-verdict.none{color:#8d93a3;}
-.g-verdict.none .g-dot{background:#c3c9d4;box-shadow:0 0 0 4px #f1f3f6;}
-.g-verdict.na{color:#a6abba;}
-.g-verdict.na .g-dot{background:#d5d9e2;box-shadow:0 0 0 4px #f4f6f9;}
-.g-sub{font-size:12px;color:#7f7796;margin-top:7px;line-height:1.45;}
-.g-right{text-align:right;min-width:150px;}
-.g-k{font-size:10px;color:#9d97b3;font-weight:600;letter-spacing:.2px;}
-.g-time{font-size:19px;font-weight:800;color:#5b4a9e;font-variant-numeric:tabular-nums;line-height:1.25;margin-top:1px;}
-.g-k2{font-size:10.5px;color:#8b84a3;margin-top:2px;}
-.g-sec{margin-top:16px;border-top:1px solid #efeaf9;padding-top:13px;}
-.g-sec-h{font-size:12px;font-weight:800;color:#5b4a9e;}
-.g-sec-h b{color:#7d68c6;}
-.g-sec-h span{font-weight:500;color:#9d97b3;font-size:10.5px;margin-left:6px;}
-.g-legend{display:flex;align-items:center;gap:5px;font-size:9.5px;color:#a29cb8;margin:7px 0 9px;flex-wrap:wrap;}
-.g-legend i{width:9px;height:9px;border-radius:2px;display:inline-block;}
-.g-legend i.am{background:#ded5f2;}
-.g-legend i.md{background:#b6a3e3;margin-left:8px;}
-.g-legend i.tl{background:#7d68c6;margin-left:8px;}
-.gr{display:grid;grid-template-columns:96px 1fr 74px 40px;align-items:center;gap:9px;padding:5px 0;}
-.gr-h{padding:0 0 2px;align-items:end;}
-.gr-h div{font-size:9px;font-weight:600;color:#a9a2c0;text-align:right;line-height:1.2;}
-.gr-h .nh{text-align:left;font-size:9px;color:#b3adc4;}
-.gr-n{font-size:11.5px;font-weight:700;color:#3f3766;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px;}
-.gr.hit .gr-n{color:#5b4a9e;}
-.gr-b{height:15px;border-radius:5px;overflow:hidden;display:flex;background:#f4f1fb;box-shadow:inset 0 0 0 1px #efeaf9;}
-.gr-b .sg{display:block;height:100%;}
-.gr-b .sg.am{background:#ded5f2;}
-.gr-b .sg.md{background:#b6a3e3;}
-.gr-b .sg.tl{background:#7d68c6;}
-.gr.hit .gr-b .sg.tl{background:#6a55b8;}
-.gr-v{font-size:13px;font-weight:800;color:#3f3766;text-align:right;font-variant-numeric:tabular-nums;}
-.gr-v span{font-size:9px;font-weight:600;color:#a29cb8;margin-left:1px;}
-.gr-p{font-size:11px;font-weight:700;color:#8b84a3;text-align:right;font-variant-numeric:tabular-nums;}
-.gr.hit .gr-p{color:#5b4a9e;}
-.g-rest{font-size:10.5px;color:#9d97b3;margin-top:9px;line-height:1.5;}
-.g-rest b{color:#5b4a9e;}
-.g-sep{height:1px;background:linear-gradient(90deg,transparent,#e6e0f5,transparent);margin:16px 0 13px;}
-.g-share{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;}
-.g-share-l{min-width:0;}
-.g-share-v{font-size:23px;font-weight:800;color:#6a5aa8;font-variant-numeric:tabular-nums;margin-top:3px;}
-.g-share-m{font-size:10.5px;color:#8b84a3;margin-top:1px;}
-.g-share-r{flex:0 1 330px;min-width:150px;}
-.g-share-r svg{width:100%;max-width:100%;height:auto;display:block;}
-.g-share-r svg .pos{fill:#a892e0;}
-.g-share-r svg .neg{fill:#cfd5df;}
-.g-x{display:flex;justify-content:space-between;font-size:9px;color:#a29cb8;font-variant-numeric:tabular-nums;margin-top:2px;}
-.guard-note{font-size:10px;color:#a29cb8;margin-top:12px;line-height:1.6;}
-.guard-more{display:inline-block;margin-top:8px;font-size:11px;font-weight:700;color:#7d68c6;text-decoration:none;}
-.guard-more:hover{text-decoration:underline;}
-.gp-tbl{width:100%;border-collapse:collapse;font-size:12px;}
-.gp-tbl th{font-size:10px;font-weight:600;color:#9d97b3;text-align:right;padding:4px 6px;border-bottom:1px solid #efeaf9;white-space:nowrap;}
-.gp-tbl th:first-child,.gp-tbl th:nth-child(2){text-align:left;}
-.gp-tbl td{padding:6px;border-bottom:1px solid #f6f3fc;color:#3f3766;}
-.gp-tbl tr.hit td{background:#faf8ff;}
-.gp-tbl .nm{font-weight:700;white-space:nowrap;}
-.gp-tbl .gp{font-size:10px;color:#9d97b3;white-space:nowrap;}
-.gp-tbl .num{text-align:right;font-variant-numeric:tabular-nums;}
-.gp-tbl .b{font-weight:800;color:#5b4a9e;}
-.gp-bar{display:flex;height:12px;border-radius:4px;overflow:hidden;background:#f4f1fb;min-width:110px;}
-.gp-bar i{display:block;height:100%;}
-.gp-bar .am{background:#ded5f2;} .gp-bar .md{background:#b6a3e3;} .gp-bar .tl{background:#7d68c6;}
-tr.hit .gp-bar .tl{background:#6a55b8;}
-.gp-two{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
-@media(max-width:640px){.gp-two{grid-template-columns:1fr;}.gp-tbl{font-size:11px;}}
-.gp-back{font-size:12px;color:#6a5aa8;text-decoration:none;display:inline-block;margin-bottom:10px;}
+/* 份额柱状图（_g_trend 输出 svg rect.pos / rect.neg） */
+svg rect.pos{fill:var(--up)}
+svg rect.neg{fill:var(--down)}
 
-@media(max-width:640px){
-  .gr{grid-template-columns:84px 1fr 66px 34px;gap:6px;}
-  .gr-n{font-size:11px;}
-  .gr-h div{font-size:8.5px;}
-  .g-right{text-align:left;}
-  .g-share-r{flex:1 1 100%;}
+/* ── 详情页（docs/guard.html）── */
+.gp-back{display:inline-block;font-family:var(--mono);font-size:10.5px;color:var(--sub);
+  text-decoration:none;border-bottom:1px solid var(--line2);margin:0 0 12px}
+.gp-back:hover{color:var(--ink)}
+.guardpage{max-width:1180px;margin:0 auto;padding:0 0 56px}
+.guardpage h1{font-size:20px;font-weight:700;letter-spacing:-.3px;margin:0 0 4px}
+.guardpage .sub{font-family:var(--mono);font-size:10.5px;color:var(--mid);margin:0 0 14px}
+.gp-tbl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11.5px;min-width:720px}
+.gp-tbl th{font-size:9px;font-weight:400;color:var(--mid);letter-spacing:.09em;text-align:right;
+  padding:7px 0 6px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.gp-tbl th:first-child,.gp-tbl th:nth-child(2){text-align:left}
+.gp-tbl td{padding:6px 0;border-bottom:1px solid var(--line2);text-align:right;
+  color:var(--sub);white-space:nowrap}
+.gp-tbl tr:last-child td{border-bottom:0}
+.gp-tbl td.nm{text-align:left;font-family:var(--sans);font-size:11.5px;color:var(--ink)}
+.gp-tbl td.gp{text-align:left;font-size:10px;color:var(--mid);font-family:var(--sans)}
+.gp-tbl td.num{font-family:var(--mono)}
+.gp-tbl td.num.b{color:var(--ink);font-weight:600}
+.gp-tbl tr.hit td{background:rgba(224,163,62,.07)}
+:root[data-theme="light"] .gp-tbl tr.hit td{background:rgba(138,79,5,.05)}
+.gp-bar{display:flex;height:9px;background:var(--track);overflow:hidden;min-width:88px}
+.gp-bar i{display:block;height:100%}
+.gp-bar .am{background:var(--seg-am)} .gp-bar .md{background:var(--seg-md)} .gp-bar .tl{background:var(--seg-tl)}
+.gp-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.g-share-r canvas,.g-share-r svg{max-width:100%;height:auto}
+.guardpage .card{background:var(--panel);border-bottom:1px solid var(--line);padding:16px 20px 20px}
+.guardpage .sec-h{display:flex;align-items:baseline;gap:9px;padding-bottom:9px;
+  border-bottom:1px solid var(--line2);font-size:13px;font-weight:600;color:var(--ink);margin-bottom:2px}
+.guardpage .note{font-size:10.5px;color:var(--mid);margin-top:9px;line-height:1.65}
+.guardpage .muted{color:var(--mid)}
+.guardpage .g-verdict{font-size:17px;font-weight:700;display:flex;align-items:center;gap:7px}
+.guardpage .g-verdict .g-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mid)}
+.guardpage .g-verdict.buy .g-dot,.guardpage .g-verdict.weak .g-dot{background:var(--sig)}
+.guardpage .g-sub{font-size:11.5px;color:var(--mid);margin-top:5px}
+.guardpage .g-k{font-family:var(--mono);font-size:9.5px;color:var(--mid);letter-spacing:.08em}
+.guardpage .g-time{font-family:var(--mono);font-size:14px;font-weight:600;margin-top:2px}
+.guardpage .g-k2{font-family:var(--mono);font-size:10px;color:var(--mid)}
+.guardpage .g-main{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.guardpage .g-right{text-align:right;flex:none}
+.guardpage .g-x{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--mid)}
+.guardpage .dip-trend-note{font-size:10px;color:var(--mid);margin-top:4px}
+@media(max-width:860px){
+  .guardpage h1{font-size:17px}
+  .guardpage .card{padding:14px 14px 18px}
+  .gp-two{grid-template-columns:1fr}
+  .gp-tbl{font-size:11px;min-width:660px}
 }
 """
 
-# ============================================================ 国家队护盘追踪卡
 GUARD_RIGHT = {
     "buy": ("买入时段", True),
     "weak": ("买入时段", True),
@@ -851,7 +994,7 @@ def render_guard_card(g):
 
     return (
         '<div class="card guard-card">\n'
-        '  <div class="guard-head">🛡️ 国家队护盘追踪 <span class="guard-tag">旁挂·不影响XXFI</span></div>\n'
+        '  <div class="guard-head">国家队护盘追踪 <span class="guard-tag">旁挂·不影响XXFI</span></div>\n'
         '  <div class="g-main">\n'
         '    <div class="g-left">\n'
         '      <div class="g-verdict %s"><span class="g-dot"></span>%s</div>\n'
@@ -990,7 +1133,7 @@ def render_guard_page(g):
 
     return (
         '<div class="card guard-card">\n'
-        '  <div class="guard-head">🛡️ 今日结论 <span class="guard-tag">旁挂·不影响XXFI</span></div>\n'
+        '  <div class="guard-head">今日结论 <span class="guard-tag">旁挂·不影响XXFI</span></div>\n'
         '  <div class="g-main">\n'
         '    <div class="g-left">\n'
         '      <div class="g-verdict %s"><span class="g-dot"></span>%s</div>\n'
@@ -1040,17 +1183,26 @@ def render_guard_page(g):
 
 
 def render_guard_shell(guard_card_html, data_date, src):
-    """把详情页卡片包成完整 HTML（复用 CSS）"""
+    """把详情页卡片包成完整 HTML（复用 CSS + 主题切换）"""
     return (
-        '<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8">\n'
+        '<!doctype html>\n<html lang="zh-CN" data-theme="dark"><head><meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        '<title>国家队护盘追踪 · 明细</title><style>%s%s</style></head>\n'
-        '<body><div class="wrap">\n'
-        '<a class="gp-back" href="./index.html">← 返回首页</a>\n'
-        '<h1>国家队护盘追踪 · 明细</h1>\n'
-        '<div class="sub">数据日期 %s　|　数据源 %s</div>\n'
+        '<title>国家队护盘追踪 · 明细</title>__THEMEJS__<style>%s%s</style></head>\n'
+        '<body><div class="term">\n'
+        '<div class="statusbar">'
+        '<a href="./index.html">← 返回首页</a>'
+        '<b>国家队护盘追踪 · 明细</b>'
+        '<span>DATE %s</span>'
+        '<span>SRC %s</span>'
+        '<span class="sp"></span>'
+        '<button class="themebtn" id="themeBtn" type="button" aria-label="切换配色">'
+        '<span data-mode="auto">自动</span>'
+        '<span data-mode="light">浅色</span>'
+        '<span data-mode="dark">深色</span>'
+        '</button></div>\n'
+        '<div class="guardpage">\n'
         '%s\n'
-        '</div></body></html>\n'
+        '</div></div></body></html>\n'
         % ("__CSS__", "__MORECSS__", data_date, src, guard_card_html)
     )
 
@@ -1061,6 +1213,49 @@ PANEL_FOR_PAGE = [
     ("sz159922", "500ETF·嘉实"), ("sz159949", "创业板50ETF"), ("sz159915", "创业板ETF"),
     ("sh588000", "科创50ETF"), ("sh588080", "科创50·易方达"),
 ]
+
+def _strip_vals(bingdian, guard, ma850, dibudian):
+    """四指标横条摘要：(k, v, s, warn) ×4"""
+    out = []
+    # 冰点
+    v1, s1 = "—", ""
+    if bingdian:
+        dims = bingdian.get("dimensions") or []
+        met = sum(1 for d in dims if d.get("pass") is True)
+        na = sum(1 for d in dims if d.get("pass") is None)
+        v1 = "冰点触发" if bingdian.get("verdict") else "非冰点"
+        s1 = "%d/%d 维度满足%s" % (met, len(dims), (" · %d 项未取" % na) if na else "")
+    # 护盘
+    v2, s2 = "—", ""
+    if guard:
+        v2 = guard.get("verdict_text") or "—"
+        hits = guard.get("hits") or []
+        if hits:
+            top = max(hits, key=lambda h: h.get("amt_yi") or 0)
+            s2 = "%s %s %.0f 亿 · %.1f 倍" % (top.get("label", ""), top.get("seg", ""),
+                                              top.get("amt_yi") or 0, top.get("mult") or 0)
+        else:
+            s2 = "全部 %d 只 %d 亿" % (guard.get("n_etf") or 0, guard.get("total_dom_yi") or 0)
+    # 850：indices / state(below|touch|above) / dev 是小数
+    v3, s3 = "—", ""
+    if ma850:
+        ind = ma850.get("indices") or []
+        n = len(ind)
+        below = sum(1 for c in ind if c.get("state") == "below")
+        v3 = ("%d / %d 收盘跌破" % (below, n)) if n else "—"
+        deep = min(ind, key=lambda c: c.get("dev") or 0, default=None)
+        if deep is not None:
+            s3 = "%s %+.2f%%" % (deep.get("name", ""), (deep.get("dev") or 0) * 100)
+    # 底部：is_bottom_today / ratio
+    v4, s4 = "—", ""
+    if dibudian:
+        v4 = "底部区域日" if dibudian.get("is_bottom_today") else "非底部区域日"
+        r = dibudian.get("ratio")
+        if r is not None:
+            rv = float(r)
+            s4 = "比率 %.1f%%（阈值 50%%）" % (rv * 100 if rv <= 1 else rv)
+    return [(v1, s1, False), (v2, s2, False), (v3, s3, False), (v4, s4, False)]
+
 
 def render(r, hist, bingdian=None, dibudian=None, ma850=None, guard=None):
     xxfi = float(r.get("XXFI", 0))
@@ -1150,85 +1345,120 @@ def render(r, hist, bingdian=None, dibudian=None, ma850=None, guard=None):
     if not hist_rows:
         hist_rows = '<tr><td colspan="5" class="muted">暂无历史记录</td></tr>'
 
-    html = f"""<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>小旭恐惧指数 XXFI · 实时</title><style>{CSS}{SIM_CSS}{GUARD_CSS}</style></head>
-<body><div class="wrap">
-<h1>小旭恐惧指数 · XXFI</h1>
-<div class="sub">反向情绪指标（散户行为版）　|　数据日期：{data_date}　|　更新时间：{gen_at}　|　基准：{idx_name}　|　波动率窗口：{vw} 日</div>
+    # 四指标横条
+    strip = _strip_vals(bingdian, guard, ma850, dibudian)
+    strip_keys = ["冰点维度", "护盘形态", "850 天线", "底部区域"]
+    strip_html = ""
+    for _i, _v, _s in zip(range(4), [x[0] for x in strip], [x[1] for x in strip]):
+        strip_html += ('<div class="st"><div class="k">%s</div>'
+                       '<div class="v">%s</div><div class="s">%s</div></div>'
+                       % (strip_keys[_i], _v, _s))
 
-<div class="card" style="border-top:4px solid {scolor}">
-  <div class="hero">
-    <div class="main">
-      <div class="big" style="color:{scolor}">{xxfi}</div>
-      <div class="label">XXFI（主表·决定信号）</div>
-      <div class="badge" style="background:{scolor}">{signal}</div>
-      <div style="margin-top:6px;font-size:13px;color:var(--sub)">{level}</div>
-    </div>
-    <div class="gx">
-      <div class="big sub2" style="color:#6b7280">{greed}</div>
-      <div class="label">贪婪指数（副表·辅助诊断）</div>
-      <div class="label" style="margin-top:8px">独立公式 · 非互补</div>
-    </div>
-  </div>
-  <div class="advice">{advice}</div>
+    pin_pct = max(0.0, min(100.0, xxfi))
+
+    html = f"""<!doctype html>
+<html lang="zh-CN" data-theme="dark"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小旭恐惧指数 XXFI · 实时</title>{THEME_JS}<style>{CSS}{SIM_CSS}{GUARD_CSS}</style></head>
+<body><div class="term">
+
+<div class="statusbar">
+  <span class="dot"></span><b>XXFI</b>&nbsp; 收盘
+  <span>DATE {data_date}</span>
+  <span>UPD {(gen_at[11:16] if gen_at and len(gen_at) > 16 else gen_at)}</span>
+  <span>BASE {idx_name}</span>
+  <span class="sp">VOL WIN {vw}D</span>
+  <button class="themebtn" id="themeBtn" type="button" aria-label="切换配色"><span data-mode="auto">自动</span><span data-mode="light">浅色</span><span data-mode="dark">深色</span></button>
 </div>
 
+<div class="hero">
+  <div class="hero-top">
+    <div class="xread"><div class="n">{xxfi}</div><div class="l">XXFI</div></div>
+    <div class="xsay">
+      <div class="sig" style="color:{scolor};border-color:{scolor}">{signal}</div>
+      <div class="t">{level}</div>
+      <div class="d">{advice}</div>
+    </div>
+    <div class="xmeta">
+      <div class="c"><div class="k">GREED</div><div class="v">{greed}</div></div>
+    </div>
+  </div>
+  <div class="ruler">
+    <div class="ruler-track">
+      <div class="z z1"></div><div class="z z2"></div><div class="z z3"></div><div class="z z4"></div><div class="z z5"></div>
+      <div class="ruler-pin" style="left:{pin_pct:.1f}%"></div>
+    </div>
+    <div class="ruler-lab">
+      <span>0</span><span>25 SELL</span><span>40 REDUCE</span><span>60 HOLD</span><span>75 ACC</span><span>100 BUY</span>
+    </div>
+  </div>
+</div>
+
+<div class="strip">{strip_html}</div>
+
+<div class="grid2">
 {ice_html}
 {guard_html}
+</div>
+<div class="grid2">
 {ma_html}
 {dip_html}
+</div>
 {SIM_HTML}
 
-<div class="card" style="border-color:#fcd34d">
-  <div class="sec-h" style="color:#b45309">主力—散户背离诊断（v2）</div>
-  <div style="font-size:16px;font-weight:700;color:#b45309">{div_state}</div>
-  <div class="muted" style="margin-top:6px">主力净流入：<b>{main_raw}</b>　|　散户净流入：<b>{retail_raw}</b></div>
-  <div class="note">背离 = 主力净占比 − 散户净占比。负且「散户追·主力派」→ 顶部出货（危险）；正且「散户割·主力进」→ 底部吸筹（机会）。仅资金流源为 eastmoney 时有真值；本地降级时显示占位中性，不影响主信号。</div>
+<div class="card">
+  <div class="sec-h">主力—散户背离诊断（v2）<span class="ice-tag">辅助诊断 · 不影响信号</span></div>
+  <div style="font-size:15px;font-weight:700;color:var(--sig);margin-top:8px">{div_state}</div>
+  <div class="muted" style="margin-top:5px;font-family:var(--mono);font-size:11px">主力净流入 <b style="color:var(--ink)">{main_raw}</b>　|　散户净流入 <b style="color:var(--ink)">{retail_raw}</b></div>
+  <div class="note">背离 = 主力净占比 − 散户净占比。负且「散户追·主力派」→ 顶部出货；正且「散户割·主力进」→ 底部吸筹。仅资金流源为 eastmoney 时有真值；本地降级显示占位，不影响主信号。</div>
 </div>
 
-<div class="card">
-  <div class="sec-h">分项得分（0–100）· 含原始值</div>
-  <div class="grid">
-    <div>
-      <div class="panel-h fear"><span class="dot"></span>恐惧分项</div>
-      <table class="score-tbl"><colgroup><col style="width:40%"><col style="width:32%"><col style="width:28%"></colgroup>
-        <thead><tr><th>维度</th><th>原始值</th><th>得分</th></tr></thead>
-        <tbody>{fear_html}</tbody></table>
+<details class="more">
+  <summary>分项得分 · 0–100 含原始值</summary>
+  <div class="inner">
+    <div class="grid2" style="background:transparent">
+      <div>
+        <div class="panel-h fear"><span class="dot"></span>恐惧分项</div>
+        <table class="score-tbl"><colgroup><col style="width:40%"><col style="width:32%"><col style="width:28%"></colgroup>
+          <thead><tr><th>维度</th><th>原始值</th><th>得分</th></tr></thead>
+          <tbody>{fear_html}</tbody></table>
+      </div>
+      <div>
+        <div class="panel-h greed"><span class="dot"></span>贪婪分项</div>
+        <table class="score-tbl"><colgroup><col style="width:40%"><col style="width:32%"><col style="width:28%"></colgroup>
+          <thead><tr><th>维度</th><th>原始值</th><th>得分</th></tr></thead>
+          <tbody>{greed_html}</tbody></table>
+      </div>
     </div>
-    <div>
-      <div class="panel-h greed"><span class="dot"></span>贪婪分项</div>
-      <table class="score-tbl"><colgroup><col style="width:40%"><col style="width:32%"><col style="width:28%"></colgroup>
-        <thead><tr><th>维度</th><th>原始值</th><th>得分</th></tr></thead>
-        <tbody>{greed_html}</tbody></table>
-    </div>
+    <div class="note">原始值有数据但接近中性时，得分会被公式夹到 0（属正常，非缺失）。<b>得分=0 不代表没数据</b>；唯有原始值本身为 0 / 缺失（如资金流降级）才需关注。</div>
   </div>
-  <div class="note">说明：原始值有数据但接近中性时，得分会被公式夹到 0（属正常，非缺失）。<b>得分=0 不代表没数据</b>；唯有原始值本身为 0 / 缺失（如资金流降级）才需关注。</div>
-</div>
+</details>
 
-<div class="card">
-  <div class="sec-h">对照参考表（XXFI 绝对区间 → 等级 / 信号）</div>
-  <div class="tbl-scroll"><table class="ref-tbl"><thead><tr><th>区间</th><th>等级</th><th>信号</th><th>含义与反向操作</th></tr></thead>
-  <tbody>{ref_rows}</tbody></table></div>
-  <div class="note">说明：<b>XXFI 与贪婪指数为两套独立公式，不相加=100、非互补对子</b>。
-  以 <b>XXFI（主表）</b> 判定反向信号等级；贪婪指数仅作辅助诊断（如局部热闹但非全面过热）。
-  反向指标仅在情绪极端+趋势反转时有效，须配合自身交易系统与止损纪律。</div>
-</div>
+<details class="more">
+  <summary>对照参考表 · XXFI 绝对区间 → 等级 / 信号</summary>
+  <div class="inner">
+    <div class="tbl-scroll"><table class="ref-tbl"><thead><tr><th>区间</th><th>等级</th><th>信号</th><th>含义与反向操作</th></tr></thead>
+    <tbody>{ref_rows}</tbody></table></div>
+    <div class="note">信号按 XXFI 绝对区间判定，不做相对比较。XXFI 越低 = 越贪婪：低分应判 REDUCE/SELL，别误读成 BUY。</div>
+  </div>
+</details>
 
-<div class="card trend">
-  <div class="sec-h">历史趋势</div>
-  <div class="legend"><b style="color:#2563eb">■</b> XXFI（主）　<b style="color:#f59e0b">■</b> 贪婪指数（副）</div>
-  {trend_svg(hist)}
-  <div class="tbl-scroll"><table class="hist-tbl" style="margin-top:14px"><thead><tr><th>日期</th><th>XXFI</th><th>贪婪</th><th>信号</th><th>等级</th></tr></thead>
-  <tbody>{hist_rows}</tbody></table></div>
-</div>
+<details class="more">
+  <summary>最近 10 个交易日记录</summary>
+  <div class="inner">
+    <div class="tbl-scroll"><table class="ref-tbl"><thead><tr><th>日期</th><th>XXFI</th><th>贪婪</th><th>信号</th><th>等级</th></tr></thead>
+    <tbody>{hist_rows}</tbody></table></div>
+  </div>
+</details>
 
 <div class="foot">
-  数据溯源：广度源=<code>{bsrc}</code>　资金流源=<code>{rsrc}</code><br>
-  指标为反向情绪参考，非投资建议。生成自 xiaoxu-fear-index 技能 · GitHub Actions 每日盘后自动更新。
+  反向情绪指标（散户行为版）· 非投资建议。XXFI 为 0–100 分，越低越贪婪：
+  &lt;25 SELL · 25–40 REDUCE · 40–60 HOLD · 60–75 ACCUMULATE · ≥75 BUY。
+  XXFI 与贪婪指数不同源、不相加为 100。数据源：{bsrc} / {rsrc}。
 </div>
-</div><script>{SIM_JS}</script></body></html>"""
+
+</div></body></html>
+"""
     return html
 
 def main():
@@ -1289,7 +1519,8 @@ def main():
     if args.guard_page and guard:
         page = render_guard_page(guard)
         shell = render_guard_shell(page, guard.get("_data_date", ""), guard.get("_src", ""))
-        shell = shell.replace("__CSS__", CSS + SIM_CSS).replace("__MORECSS__", GUARD_CSS)
+        shell = (shell.replace("__THEMEJS__", THEME_JS)
+              .replace("__CSS__", CSS + SIM_CSS).replace("__MORECSS__", GUARD_CSS))
         os.makedirs(os.path.dirname(os.path.abspath(args.guard_page)), exist_ok=True)
         with open(args.guard_page, "w", encoding="utf-8") as f:
             f.write(shell)
