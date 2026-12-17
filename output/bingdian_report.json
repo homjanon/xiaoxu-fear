@@ -15,10 +15,10 @@
     {
       "key": "D2",
       "name": "指数/ETF跌幅",
-      "value": "暂未获取",
+      "value": "上证 -0.17% 创业 0.31% · ETF跌 0%",
       "threshold": "上证≤-2.0% 创业≤-2.5% ETF跌≥60%",
-      "pass": null,
-      "source": "eastmoney_index"
+      "pass": false,
+      "source": "eastmoney_index + eastmoney_etf(secids)"
     },
     {
       "key": "D3",
@@ -37,9 +37,7 @@
       "source": "eastmoney_spot+cache"
     }
   ],
-  "missing": [
-    "D2"
-  ],
+  "missing": [],
   "_data_date": "2026-12-17",
   "_note": "参考指标，不纳入XXFI计算口径，不影响小旭恐惧指数",
   "inputs": {
@@ -51,7 +49,7 @@
     "ld_lu_ratio": 0.5102040816326531,
     "sh_chg": -0.17,
     "cyb_chg": 0.31,
-    "etf_down_ratio": null,
+    "etf_down_ratio": 0.0,
     "volume_mult": 0.8322128356340718,
     "_data_date": "2026-12-17"
   }
