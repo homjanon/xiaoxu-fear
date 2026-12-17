@@ -11,6 +11,7 @@ A股冰点 · akshare 取数器（仿 fetch_market_akshare.py，含 push2delay �
                  → 东财 stock_zh_a_spot_em 逐股末兜底。新浪/东财逐股均可板块差异化+剔除ST；
                  东财仅最末兜底（最重，~1min 全市场58页），正常CI(legu通)不触发。
   D2 指数/ETF   : 东财 stock_zh_index_spot_em("沪深重要指数") + ulist.np/get（45只核心ETF白名单，按secids精确查询）
+                  → 任一路失败则腾讯 qt.gtimg.cn 兜底（指数 sh000001/sz399006，ETF 45 只一次请求）
   D4 放量       : 东财/腾讯 上证成交额 vs 上证近20日均值（腾讯 stock_zh_index_daily_tx）
 
 多源容错（绝不静默丢数据）：任一维度取数失败 → 该维度标"暂未获取"；全部失败 → 冰点整体"暂未获取"。
@@ -158,6 +159,84 @@ def fetch_spot_sina():
         return None, False
 
 
+# ---------------- 腾讯 qt.gtimg.cn 兜底（东财失败时） ----------------
+# 来源：market-live 的同一做法（README：「ETF 篮子加腾讯兜底 qt.gtimg.cn 一次请求 45 只」）。
+# 实测 2026-12-17：45/45 命中、0.13s；上证 -0.17 / 创业板 +0.31 与东财一致；
+# 指数 [35] 段第 3 个数（成交额·元）与东财 sh_amount 逐位一致（624270870548.0）。
+_TX_URL = "https://qt.gtimg.cn/q="
+_TX_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"),
+    "Referer": "https://finance.qq.com/",
+}
+
+
+def _tx_code(c):
+    """6 位代码 → 腾讯前缀码：沪市 5/6 开头 → sh，其余（深市 0/1/3）→ sz。"""
+    c = str(c)
+    return ("sh" if c[0] in "56" else "sz") + c
+
+
+def _tx_get(codes):
+    """腾讯 qt 批量行情。codes 如 ['sh000001','sh510300']。
+    返回 {code: {"chg": 涨跌幅%, "amount": 成交额元|None}}；失败返回 {}（不抛）。"""
+    out = {}
+    if not codes:
+        return out
+    try:
+        import requests
+        r = requests.get(_TX_URL + ",".join(codes), timeout=12, headers=_TX_HEADERS)
+        r.encoding = "gbk"
+        for ln in r.text.split(";"):
+            m = re.search(r'v_(\w+)="([^"]*)"', ln)
+            if not m:
+                continue
+            p = m.group(2).split("~")
+            if len(p) < 33:
+                continue
+            try:
+                chg = float(p[32]) if p[32] not in ("", None) else None
+            except ValueError:
+                chg = None
+            amount = None
+            if len(p) > 35 and "/" in p[35]:
+                seg = p[35].split("/")
+                if len(seg) >= 3:
+                    try:
+                        amount = float(seg[2])
+                    except ValueError:
+                        amount = None
+            out[m.group(1)] = {"chg": chg, "amount": amount}
+    except Exception as e:
+        print(f"  [warn] 腾讯 qt 失败: {e}")
+        return {}
+    return out
+
+
+def fetch_etf_tx():
+    """腾讯 qt 取 45 只核心 ETF 涨跌幅（东财 ulist.np 失败时的兜底）。
+
+    校验（仿 market-live）：实到 < 45×90%、涨跌幅缺失 ≥10%、任一 |涨跌幅|>30%
+    → 判失败返回 None（绝不把取数失败静默显示成 0%）。
+    """
+    codes = [_tx_code(c) for c in A_SHARE_CORE_ETF]
+    got = _tx_get(codes)
+    chgs = [v["chg"] for v in got.values() if v.get("chg") is not None]
+    n = len(chgs)
+    need = len(A_SHARE_CORE_ETF) - len(A_SHARE_CORE_ETF) // 10   # 45 → 41
+    if n < need:
+        print(f"  [warn] 腾讯 ETF 实到不足: {n}/{len(A_SHARE_CORE_ETF)} (<{need} 判失败)")
+        return None
+    bad = [c for c in chgs if abs(c) > 30]
+    if bad:
+        print(f"  [warn] 腾讯 ETF 涨跌幅异常(|chg|>30%%)，弃用: {bad[:5]}")
+        return None
+    ratio = sum(1 for c in chgs if c <= -2.5) / n
+    avg = sum(chgs) / n
+    return {"etf_down_ratio": float(ratio), "etf_avg": float(avg),
+            "etf_total": int(n), "_src": "tencent_etf"}
+
+
 # ---------------- D2 指数 spot（东财，快，单页） ----------------
 def fetch_index_em():
     """上证综指 / 创业板指 涨跌幅 + 上证成交额（D2/D4 用）。失败降级 None。"""
@@ -171,9 +250,17 @@ def fetch_index_em():
         return {"sh_chg": sh_chg, "cyb_chg": cyb_chg, "sh_amount": sh_amt,
                 "_src": "eastmoney_index"}
     except Exception as e:
-        print(f"[warn] 指数spot失败（D2降级）: {e}")
-        return {"sh_chg": None, "cyb_chg": None, "sh_amount": None,
-                "_src": "暂未获取"}
+        print(f"[warn] 指数spot失败（东财，转腾讯兜底）: {e}")
+
+    # 兜底：腾讯 qt（sh000001 / sz399006；[35] 段第 3 个数=成交额·元，与东财 sh_amount 逐位一致）
+    tx = _tx_get(["sh000001", "sz399006"])
+    sh, cyb = tx.get("sh000001") or {}, tx.get("sz399006") or {}
+    if sh.get("chg") is not None and cyb.get("chg") is not None:
+        return {"sh_chg": sh.get("chg"), "cyb_chg": cyb.get("chg"),
+                "sh_amount": sh.get("amount"), "_src": "tencent_index"}
+    print("[warn] 指数spot失败（东财+腾讯均不可用）")
+    return {"sh_chg": None, "cyb_chg": None, "sh_amount": None,
+            "_src": "暂未获取"}
 
 
 # ---------------- D2 核心ETF spot（东财 ulist.np 按 secids 精确查询，[提速] 免全量分页） ----------------
@@ -209,9 +296,14 @@ def fetch_etf_em():
                     "etf_total": int(n), "_src": "eastmoney_etf(secids)"}
         print(f"  [warn] ulist.np 命中 {len(rows)} 不足，回退 fund_etf_spot_em 全量")
     except Exception as e:
-        print(f"  [warn] ulist.np 失败（回退 fund_etf_spot_em）: {e}")
+        print(f"  [warn] ulist.np 失败（回退 腾讯兜底）: {e}")
 
-    # 兜底：原全量拉取
+    # 兜底 1：腾讯 qt.gtimg.cn（一次请求 45 只；东财 push2 在 Actions IP 上时通时断）
+    tx = fetch_etf_tx()
+    if tx:
+        return tx
+
+    # 兜底 2：原全量拉取（最慢，~18s，仅最后防线）
     try:
         etf = ak.fund_etf_spot_em()
         core = etf[etf['代码'].isin(A_SHARE_CORE_ETF)]
@@ -379,7 +471,7 @@ def build_bingdian_inputs(xxffi_inputs=None, cache_path=None):
         "cyb_chg": idx.get("cyb_chg"),
         "etf_down_ratio": etf.get("etf_down_ratio"),
         "volume_mult": vol.get("volume_mult"),
-        "_src_D2": idx.get("_src", "暂未获取"),
+        "_src_D2": "%s + %s" % (idx.get("_src", "暂未获取"), etf.get("_src", "暂未获取")),
         "_src_D4": vol.get("_src", "暂未获取"),
         "_data_date": data_date,
     })
