@@ -89,10 +89,11 @@ def _bj_today():
 # ---------------- legu 主源（D1/D3 聚合广度） ----------------
 def fetch_breadth_legu():
     """legu 盘面广度（一次拿全 上涨/下跌/涨停/跌停家数）。
+    2026-12 legu 页面改版为 ma-metric-card 卡片（无 table）→ 走 legu_activity 自解析。
     本地/CI(美IP) 均通，是广度主源。失败返回 (None, False)。"""
     try:
-        d = ak.stock_market_activity_legu()
-        m = dict(zip(d["item"], d["value"]))
+        from legu_activity import fetch_legu_breadth
+        m, _legu_date = fetch_legu_breadth()
         down = int(float(m.get("下跌", 0) or 0))
         up = int(float(m.get("上涨", 0) or 0))
         flat = int(float(m.get("平盘", 0) or 0))

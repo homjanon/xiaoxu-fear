@@ -163,18 +163,18 @@ def fetch_breadth():
       - legu 在本地/CI 均直连通 → 主表口径两端一致（关键）。
     两端均尽量取真值；仅当皆不可达才降级。
     """
-    import akshare as ak
     # 主源：legu（一次拿全，本地/CI 均通，保证两端同源一致性）
+    # 2026-12 legu 页面改版为 ma-metric-card 卡片（无 table）→ 走 legu_activity 自解析
     try:
-        d = ak.stock_market_activity_legu()
-        m = dict(zip(d["item"], d["value"]))
+        from legu_activity import fetch_legu_breadth
+        m, legu_date = fetch_legu_breadth()
         return {
             "up": int(float(m.get("上涨", 0) or 0)),
             "down": int(float(m.get("下跌", 0) or 0)),
             "limit_up": int(float(m.get("涨停", 0) or 0)),
             "limit_down": int(float(m.get("跌停", 0) or 0)),
             "_breadth_source": "legu",
-            "_breadth_date": str(m.get("统计日期", "")),
+            "_breadth_date": legu_date or str(m.get("统计日期", "")),
         }
     except Exception as e:
         print(f"[warn] legu 失败，尝试新浪 spot: {e}")
