@@ -14,7 +14,7 @@
     "state": "below",
     "state_text": "收盘跌破",
     "close": 5879.39,
-    "low": 5808.89,
+    "low": 5808.9,
     "ma850": 6486.74,
     "dev": -0.0936,
     "low_dev": -0.1045,
@@ -23,7 +23,7 @@
     "days_since_close_below": 0,
     "days_since_low_touch": 0,
     "days_below": 34,
-    "src": "sina+spot",
+    "src": "sina",
     "error": null,
     "is_primary": true
   },
@@ -34,7 +34,7 @@
       "state": "below",
       "state_text": "收盘跌破",
       "close": 5879.39,
-      "low": 5808.89,
+      "low": 5808.9,
       "ma850": 6486.74,
       "dev": -0.0936,
       "low_dev": -0.1045,
@@ -43,7 +43,7 @@
       "days_since_close_below": 0,
       "days_since_low_touch": 0,
       "days_below": 34,
-      "src": "sina+spot",
+      "src": "sina",
       "error": null,
       "is_primary": true
     },
@@ -62,7 +62,7 @@
       "days_since_close_below": 0,
       "days_since_low_touch": 0,
       "days_below": 19,
-      "src": "sina+spot",
+      "src": "sina",
       "error": null,
       "is_primary": false
     },
@@ -81,7 +81,7 @@
       "days_since_close_below": 421,
       "days_since_low_touch": 421,
       "days_below": 0,
-      "src": "sina+spot",
+      "src": "sina",
       "error": null,
       "is_primary": false
     },
@@ -100,14 +100,14 @@
       "days_since_close_below": 0,
       "days_since_low_touch": 0,
       "days_below": 19,
-      "src": "sina+spot",
+      "src": "sina",
       "error": null,
       "is_primary": false
     }
   ],
   "_data_date": "2026-12-30",
-  "_src": "sina+spot×4",
+  "_src": "sina×4",
   "_source_view": "财经博主 plutus（2026-10）：各大指数跌至 850 天线为大资金抄底位",
-  "_generated_at": "2026-12-30 16:21:47",
+  "_generated_at": "2026-12-30 22:27:48",
   "_note": "参考指标，不构成投资建议；不纳入 XXFI 计算口径"
 }

@@ -17,4 +17,4 @@
 {"date": "2026-12-25", "verdict": "weak", "text": "疑似买入 · 单只异动", "dom_yi": 274.0, "tail_yi": 62.0, "net_yi": 86.31, "top": "300ETF·华夏", "share_date": "2026-12-24"}
 {"date": "2026-12-28", "verdict": "weak", "text": "疑似买入 · 单只异动", "dom_yi": 295.0, "tail_yi": 51.0, "net_yi": 85.36, "top": "500ETF·嘉实", "share_date": "2026-12-25"}
 {"date": "2026-12-29", "verdict": "none", "text": "未发现护盘", "dom_yi": 243.0, "tail_yi": 31.0, "net_yi": 46.94, "top": "创业板ETF", "share_date": "2026-12-28"}
-{"date": "2026-12-30", "verdict": "none", "text": "未发现护盘", "dom_yi": 235.0, "tail_yi": 27.0, "net_yi": -16.38, "top": "创业板ETF", "share_date": "2026-12-29"}
+{"date": "2026-12-30", "verdict": "none", "text": "未发现护盘", "dom_yi": 235.0, "tail_yi": 27.0, "net_yi": 14.85, "top": "创业板ETF", "share_date": "2026-12-30"}
