@@ -103,3 +103,4 @@
 {"date": "2026-12-28", "is_bottom": true, "ratio": 0.4448, "today_total": 1134611185956.0, "max90_total": 2550916739359.0}
 {"date": "2026-12-29", "is_bottom": true, "ratio": 0.4565, "today_total": 1164560129842.0, "max90_total": 2550916739359.0}
 {"date": "2026-12-30", "is_bottom": true, "ratio": 0.4979, "today_total": 1250205918147.0, "max90_total": 2511042521253.0}
+{"date": "2026-12-31", "is_bottom": false, "ratio": 0.5214, "today_total": 1309381974627.0, "max90_total": 2511042521253.0}
